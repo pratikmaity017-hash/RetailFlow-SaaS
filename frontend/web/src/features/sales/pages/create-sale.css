@@ -3,6 +3,8 @@
   flex-direction: column;
   gap: 22px;
   min-width: 0;
+  box-sizing: border-box;
+  padding: 24px 26px;
   color: var(--text-primary, #172033);
 }
 
@@ -588,5 +590,10 @@
 
   .create-sale-header > .create-sale-submit {
     align-self: flex-start;
+  }
+}
+@media (max-width: 600px) {
+  .create-sale-page {
+    padding: 16px;
   }
 }
