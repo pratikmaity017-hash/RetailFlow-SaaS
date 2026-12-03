@@ -17,7 +17,12 @@ const navigationItems = [
     icon: "inventory",
     available: true,
   },
-  { label: "Sales", icon: "sales", available: false },
+  {
+    label: "Sales",
+    path: "/sales",
+    icon: "sales",
+    available: true,
+  },
   {
     label: "Customers",
     path: "/customers",
