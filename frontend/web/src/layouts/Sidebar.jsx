@@ -42,7 +42,12 @@ const navigationItems = [
     icon: "subscription",
     available: true,
   },
-  { label: "Purchases", icon: "purchases", available: false },
+  {
+    label: "Purchases",
+    path: "/purchases/new",
+    icon: "purchases",
+    available: true,
+  },
   { label: "Team Members", icon: "team", available: false },
   { label: "Settings", icon: "settings", available: false },
 ];

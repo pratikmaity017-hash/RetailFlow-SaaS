@@ -28,6 +28,7 @@ import SupplierCreatePage from "../features/suppliers/pages/SupplierCreatePage";
 import SupplierEditPage from "../features/suppliers/pages/SupplierEditPage";
 import SupplierDetailsPage from "../features/suppliers/pages/SupplierDetailsPage";
 import SubscriptionPage from "../features/subscription/pages/SubscriptionPage";
+import CreatePurchasePage from "../features/purchases/pages/CreatePurchasePage";
 
 import AppLayout from "../layouts/AppLayout";
 import AppLoader from "../shared/components/AppLoader";
@@ -198,6 +199,7 @@ function AppRoutes() {
       </Route>
 
       <Route path="/subscription" element={<SubscriptionPage />} />
+      <Route path="/purchases/new" element={<CreatePurchasePage />} />
 
       {/* Default Routes */}
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
