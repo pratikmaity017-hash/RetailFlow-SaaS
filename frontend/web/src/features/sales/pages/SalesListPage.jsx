@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import {
   ReceiptText,
   RefreshCw,
@@ -258,6 +258,9 @@ export default function SalesListPage() {
           <p className="sales-subtitle">
             Monitor transactions, payment status and sales history.
           </p>
+          <Link to="/sales/new" className="sales-create-button">
+            + Create New Sale
+          </Link>
 
           {selectedOrganization && (
             <div className="sales-context-info">

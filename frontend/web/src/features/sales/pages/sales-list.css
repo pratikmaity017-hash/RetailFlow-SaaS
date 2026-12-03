@@ -512,3 +512,21 @@
     padding: 14px;
   }
 }
+
+.sales-create-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 11px 17px;
+  border-radius: 10px;
+  background: var(--primary, #4f46e5);
+  color: #fff;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 700;
+  transition: filter 150ms ease;
+}
+
+.sales-create-button:hover {
+  filter: brightness(1.1);
+}
