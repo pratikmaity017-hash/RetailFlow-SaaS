@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 
 import Skeleton from "../../../shared/components/Skeleton";
-import { createPurchase } from "../purchaseService";
+import { createPurchase, orderPurchase } from "../purchaseService";
 import { getProducts, getProductVariants } from "../../products/productService";
 import { getSuppliers } from "../../suppliers/supplierService";
 import { getUserOrganizations } from "../../organization/organizationService";
@@ -61,6 +61,8 @@ export default function CreatePurchasePage() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [createdPurchaseId, setCreatedPurchaseId] = useState("");
+  const [isOrdering, setIsOrdering] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -303,7 +305,7 @@ export default function CreatePurchasePage() {
       if (!createdPurchase?._id) {
         throw new Error("Purchase was created, but its ID was not returned.");
       }
-
+      setCreatedPurchaseId(createdPurchase._id);
       setSuccess(
         `Purchase created successfully. Reference: ${createdPurchase._id}`,
       );
@@ -315,6 +317,27 @@ export default function CreatePurchasePage() {
       setError(getErrorMessage(err, "Unable to create purchase."));
     } finally {
       setIsSubmitting(false);
+    }
+  }
+
+  async function handleMarkAsOrdered() {
+    if (!organizationId || !createdPurchaseId) return;
+
+    try {
+      setIsOrdering(true);
+      setError("");
+
+      const response = await orderPurchase(organizationId, createdPurchaseId);
+
+      setSuccess(
+        response?.message || "Purchase marked as ordered successfully.",
+      );
+
+      setCreatedPurchaseId("");
+    } catch (err) {
+      setError(getErrorMessage(err, "Unable to order purchase."));
+    } finally {
+      setIsOrdering(false);
     }
   }
 
@@ -406,6 +429,23 @@ export default function CreatePurchasePage() {
       {success && (
         <div className="create-purchase-alert success" role="status">
           <CheckCircle2 size={17} /> {success}
+        </div>
+      )}
+
+      {createdPurchaseId && (
+        <div className="create-purchase-alert success">
+          <div>
+            <strong>Draft Purchase Created</strong>
+            <p>Reference: {createdPurchaseId}</p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleMarkAsOrdered}
+            disabled={isOrdering}
+          >
+            {isOrdering ? "Processing..." : "Mark as Ordered"}
+          </button>
         </div>
       )}
 

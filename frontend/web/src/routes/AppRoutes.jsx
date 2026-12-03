@@ -196,10 +196,9 @@ function AppRoutes() {
           path="/suppliers/:supplierId"
           element={<SupplierDetailsPage />}
         />
+        <Route path="/subscription" element={<SubscriptionPage />} />
+        <Route path="/purchases/new" element={<CreatePurchasePage />} />
       </Route>
-
-      <Route path="/subscription" element={<SubscriptionPage />} />
-      <Route path="/purchases/new" element={<CreatePurchasePage />} />
 
       {/* Default Routes */}
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
