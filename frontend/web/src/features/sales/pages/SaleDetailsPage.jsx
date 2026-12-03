@@ -10,6 +10,7 @@ import {
   CalendarDays,
   UserRound,
 } from "lucide-react";
+import Skeleton from "../../../shared/components/Skeleton";
 
 import {
   getSaleById,
@@ -233,9 +234,58 @@ export default function SaleDetailsPage() {
   if (isLoading) {
     return (
       <main className="sale-details-page">
-        <div className="sale-details-loading">
-          <RefreshCw className="sale-loading-icon" size={22} />
-          Loading sale details...
+        <header className="sale-details-header">
+          <div>
+            <Skeleton width="115px" height="14px" />
+            <div style={{ marginTop: 15 }}>
+              <Skeleton width="190px" height="30px" />
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <Skeleton width="230px" height="14px" />
+            </div>
+          </div>
+          <Skeleton width="100px" height="39px" />
+        </header>
+
+        <section className="sale-overview-grid">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <article className="sale-overview-card" key={index}>
+              <Skeleton width="100px" height="14px" />
+              <Skeleton width="130px" height="25px" />
+            </article>
+          ))}
+        </section>
+
+        <section className="sale-details-grid">
+          <div className="sale-panel">
+            <Skeleton width="180px" height="20px" />
+            {Array.from({ length: 5 }).map((_, index) => (
+              <div className="sale-loading-row" key={index}>
+                <Skeleton width="90px" height="14px" />
+                <Skeleton width="110px" height="14px" />
+              </div>
+            ))}
+          </div>
+
+          <div className="sale-panel">
+            <Skeleton width="100px" height="20px" />
+            {Array.from({ length: 4 }).map((_, index) => (
+              <div className="sale-loading-row" key={index}>
+                <Skeleton width="150px" height="14px" />
+                <Skeleton width="75px" height="14px" />
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <div className="sale-panel">
+          <Skeleton width="150px" height="20px" />
+          {Array.from({ length: 3 }).map((_, index) => (
+            <div className="sale-loading-row" key={index}>
+              <Skeleton width="120px" height="14px" />
+              <Skeleton width="90px" height="14px" />
+            </div>
+          ))}
         </div>
       </main>
     );

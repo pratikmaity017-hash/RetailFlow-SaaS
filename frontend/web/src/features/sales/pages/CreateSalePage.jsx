@@ -7,11 +7,12 @@ import {
   Plus,
   Minus,
   Trash2,
-  RefreshCw,
   Package,
   UserRound,
   CheckCircle2,
 } from "lucide-react";
+
+import Skeleton from "../../../shared/components/Skeleton";
 
 import { createSale } from "../salesService";
 import { getProducts, getProductVariants } from "../../products/productService";
@@ -284,9 +285,51 @@ export default function CreateSalePage() {
   if (isLoading) {
     return (
       <main className="create-sale-page">
-        <div className="create-sale-loading">
-          <RefreshCw size={20} className="create-sale-spin" />
-          Loading products and inventory...
+        <header className="create-sale-header">
+          <div>
+            <Skeleton width="150px" height="12px" />
+            <div style={{ marginTop: 12 }}>
+              <Skeleton width="190px" height="32px" />
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <Skeleton width="280px" height="16px" />
+            </div>
+          </div>
+          <Skeleton width="130px" height="42px" />
+        </header>
+
+        <div className="create-sale-layout">
+          <section className="create-sale-products-panel">
+            <Skeleton width="120px" height="20px" />
+            <div style={{ marginTop: 20 }}>
+              <Skeleton width="100%" height="45px" />
+            </div>
+            <div className="create-sale-loading-grid">
+              {Array.from({ length: 6 }).map((_, index) => (
+                <div className="create-sale-loading-card" key={index}>
+                  <Skeleton width="38px" height="38px" />
+                  <div>
+                    <Skeleton width="130px" height="14px" />
+                    <Skeleton width="85px" height="12px" />
+                    <Skeleton width="65px" height="14px" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <aside className="create-sale-cart-panel">
+            <Skeleton width="130px" height="20px" />
+            <div style={{ marginTop: 22 }}>
+              <Skeleton width="100%" height="42px" />
+            </div>
+            <div style={{ marginTop: 20 }}>
+              <Skeleton width="100%" height="100px" />
+            </div>
+            <div style={{ marginTop: 20 }}>
+              <Skeleton width="100%" height="45px" />
+            </div>
+          </aside>
         </div>
       </main>
     );
@@ -303,6 +346,16 @@ export default function CreateSalePage() {
           <h1>Create Sale</h1>
           <p>Choose products, add quantities and create a transaction.</p>
         </div>
+
+        <button
+          type="submit"
+          form="create-sale-form"
+          className="create-sale-submit"
+          disabled={isSubmitting || cart.length === 0}
+        >
+          <CheckCircle2 size={18} />
+          {isSubmitting ? "Creating Sale..." : "Create Sale"}
+        </button>
       </header>
 
       {error && (
@@ -388,7 +441,7 @@ export default function CreateSalePage() {
             <ShoppingCart size={21} />
           </div>
 
-          <form onSubmit={handleCreateSale}>
+          <form id="create-sale-form" onSubmit={handleCreateSale}>
             <label className="create-sale-field">
               <span>
                 <UserRound size={15} /> Customer

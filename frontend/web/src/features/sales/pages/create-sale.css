@@ -530,3 +530,63 @@
     font-size: 20px;
   }
 }
+
+.create-sale-loading-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.create-sale-loading-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 85px;
+  padding: 14px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 13px;
+}
+
+.create-sale-loading-card > div:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+@media (max-width: 768px) {
+  .create-sale-header {
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .create-sale-header > button {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 600px) {
+  .create-sale-loading-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Header Create Sale button — fix oversized width */
+.create-sale-header > .create-sale-submit {
+  width: auto;
+  min-width: 150px;
+  flex: 0 0 auto;
+  padding: 0 20px;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .create-sale-header {
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+
+  .create-sale-header > .create-sale-submit {
+    align-self: flex-start;
+  }
+}

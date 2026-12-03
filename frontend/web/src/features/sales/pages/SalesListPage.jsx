@@ -258,9 +258,6 @@ export default function SalesListPage() {
           <p className="sales-subtitle">
             Monitor transactions, payment status and sales history.
           </p>
-          <Link to="/sales/new" className="sales-create-button">
-            + Create New Sale
-          </Link>
 
           {selectedOrganization && (
             <div className="sales-context-info">
@@ -275,6 +272,9 @@ export default function SalesListPage() {
             </div>
           )}
         </div>
+        <Link to="/sales/new" className="sales-create-button">
+          + Create New Sale
+        </Link>
       </header>
 
       {organizations.length > 1 && (
