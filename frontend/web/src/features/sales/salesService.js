@@ -64,3 +64,22 @@ export async function cancelSale(organizationId, saleId, reason) {
 
   return response.data;
 }
+
+export async function getSalePayments(organizationId, saleId) {
+  const response = await apiClient.get(
+    `${getSalesUrl(organizationId)}/${encodeURIComponent(saleId)}/payments`,
+    { headers: getAuthHeaders() },
+  );
+
+  return response.data;
+}
+
+export async function createSalePayment(organizationId, saleId, paymentData) {
+  const response = await apiClient.post(
+    `${getSalesUrl(organizationId)}/${encodeURIComponent(saleId)}/payments`,
+    paymentData,
+    { headers: getAuthHeaders() },
+  );
+
+  return response.data;
+}

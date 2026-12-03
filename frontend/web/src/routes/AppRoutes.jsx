@@ -17,6 +17,7 @@ import ProductVariantsPage from "../features/products/pages/ProductVariantsPage"
 import InventoryOverviewPage from "../features/inventory/pages/InventoryOverviewPage";
 import StockAdjustmentPage from "../features/inventory/pages/StockAdjustmentPage";
 import SalesListPage from "../features/sales/pages/SalesListPage";
+import SaleDetailsPage from "../features/sales/pages/SaleDetailsPage";
 import CustomerListPage from "../features/customers/pages/CustomerListPage";
 import CreateCustomerPage from "../features/customers/pages/CreateCustomerPage";
 import EditCustomerPage from "../features/customers/pages/EditCustomerPage";
@@ -170,6 +171,7 @@ function AppRoutes() {
         />
 
         <Route path="/sales" element={<SalesListPage />} />
+        <Route path="/sales/:saleId" element={<SaleDetailsPage />} />
         <Route path="/customers" element={<CustomerListPage />} />
         <Route path="/customers/new" element={<CreateCustomerPage />} />
         <Route
