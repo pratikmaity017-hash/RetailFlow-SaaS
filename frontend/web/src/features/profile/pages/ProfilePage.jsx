@@ -10,9 +10,11 @@ import {
   LoaderCircle,
   AlertCircle,
   RefreshCw,
+  ChevronDown,
 } from "lucide-react";
 
 import { useAuth } from "../../auth/useAuth";
+import { getUserOrganizations } from "../../organization/organizationService";
 import { getOrganizationProfile } from "../../organization/organizationSettingsService";
 import "./account-pages.css";
 
@@ -24,7 +26,6 @@ function Detail({ icon: Icon, label, value }) {
       <div className="profile-info-icon">
         <Icon size={17} strokeWidth={1.8} />
       </div>
-
       <div className="profile-info-content">
         <span>{label}</span>
         <strong>{value || "Not available"}</strong>
@@ -39,7 +40,6 @@ function SectionHeader({ icon: Icon, eyebrow, title, description }) {
       <div className="profile-section-icon">
         <Icon size={19} strokeWidth={1.8} />
       </div>
-
       <div className="profile-section-title">
         <span>{eyebrow}</span>
         <h2>{title}</h2>
@@ -52,9 +52,14 @@ function SectionHeader({ icon: Icon, eyebrow, title, description }) {
 export default function ProfilePage() {
   const { user } = useAuth();
 
+  const [organizations, setOrganizations] = useState([]);
+  const [selectedOrganizationId, setSelectedOrganizationId] = useState("");
+  const [isOrganizationsLoading, setIsOrganizationsLoading] = useState(true);
+
   const [organization, setOrganization] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [organizationError, setOrganizationError] = useState("");
 
   const name = user?.name || "Not available";
   const email = user?.email || "Not available";
@@ -66,18 +71,126 @@ export default function ProfilePage() {
     .map((part) => part[0].toUpperCase())
     .join("");
 
-  async function loadOrganizationProfile() {
-    setIsLoading(true);
-    setError("");
+  const selectedOrganization = organizations.find(
+    (item) => item.organization.id === selectedOrganizationId,
+  );
 
-    try {
-      const organizationId = localStorage.getItem(ORGANIZATION_STORAGE_KEY);
+  // Load only organizations accessible to the authenticated user.
+  useEffect(() => {
+    let active = true;
 
-      if (!organizationId) {
-        throw new Error("Please select an organization first.");
+    async function loadOrganizations() {
+      try {
+        setIsOrganizationsLoading(true);
+        setOrganizationError("");
+
+        const response = await getUserOrganizations();
+        if (!active) return;
+
+        const availableOrganizations = response?.data?.organizations || [];
+
+        setOrganizations(availableOrganizations);
+
+        const savedId = localStorage.getItem(ORGANIZATION_STORAGE_KEY);
+
+        const savedOrganizationExists = availableOrganizations.some(
+          (item) => item.organization.id === savedId,
+        );
+
+        const organizationId = savedOrganizationExists
+          ? savedId
+          : availableOrganizations[0]?.organization.id || "";
+
+        setSelectedOrganizationId(organizationId);
+
+        if (organizationId) {
+          localStorage.setItem(ORGANIZATION_STORAGE_KEY, organizationId);
+        } else {
+          localStorage.removeItem(ORGANIZATION_STORAGE_KEY);
+        }
+      } catch (err) {
+        if (active) {
+          setOrganizationError(
+            err.response?.data?.message ||
+              err.message ||
+              "Unable to load your organizations.",
+          );
+        }
+      } finally {
+        if (active) setIsOrganizationsLoading(false);
+      }
+    }
+
+    loadOrganizations();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Reload business information whenever the selected organization changes.
+  useEffect(() => {
+    let active = true;
+
+    async function loadProfile() {
+      if (!selectedOrganizationId) {
+        setOrganization(null);
+        setIsLoading(false);
+        setError("");
+        return;
       }
 
-      const result = await getOrganizationProfile(organizationId);
+      try {
+        setIsLoading(true);
+        setError("");
+        setOrganization(null);
+
+        const result = await getOrganizationProfile(selectedOrganizationId);
+
+        if (active) setOrganization(result || null);
+      } catch (err) {
+        if (active) {
+          setError(
+            err.response?.data?.message ||
+              err.message ||
+              "Unable to load business information.",
+          );
+        }
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    }
+
+    loadProfile();
+
+    return () => {
+      active = false;
+    };
+  }, [selectedOrganizationId]);
+
+  function handleOrganizationChange(event) {
+    const organizationId = event.target.value;
+
+    const isAccessible = organizations.some(
+      (item) => item.organization.id === organizationId,
+    );
+
+    if (!isAccessible) return;
+
+    localStorage.setItem(ORGANIZATION_STORAGE_KEY, organizationId);
+
+    setSelectedOrganizationId(organizationId);
+  }
+
+  async function handleRetry() {
+    if (!selectedOrganizationId) return;
+
+    try {
+      setIsLoading(true);
+      setError("");
+
+      const result = await getOrganizationProfile(selectedOrganizationId);
+
       setOrganization(result || null);
     } catch (err) {
       setError(
@@ -89,47 +202,6 @@ export default function ProfilePage() {
       setIsLoading(false);
     }
   }
-
-  useEffect(() => {
-    let active = true;
-
-    async function initialize() {
-      setIsLoading(true);
-      setError("");
-
-      try {
-        const organizationId = localStorage.getItem(ORGANIZATION_STORAGE_KEY);
-
-        if (!organizationId) {
-          throw new Error("Please select an organization first.");
-        }
-
-        const result = await getOrganizationProfile(organizationId);
-
-        if (active) {
-          setOrganization(result || null);
-        }
-      } catch (err) {
-        if (active) {
-          setError(
-            err.response?.data?.message ||
-              err.message ||
-              "Unable to load business information.",
-          );
-        }
-      } finally {
-        if (active) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    initialize();
-
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const address = organization?.address || {};
 
@@ -171,7 +243,6 @@ export default function ProfilePage() {
           <section className="profile-identity-panel">
             <div className="profile-avatar-wrap">
               <div className="profile-avatar">{initials || "A"}</div>
-
               <span className="profile-avatar-status" />
             </div>
 
@@ -181,6 +252,58 @@ export default function ProfilePage() {
             <div className="profile-account-badge">
               <ShieldCheck size={14} />
               Authenticated account
+            </div>
+
+            <div className="profile-sidebar-divider" />
+
+            <div className="profile-org-switcher">
+              <label htmlFor="profile-organization-select">
+                <Building2 size={15} />
+                CURRENT ORGANIZATION
+              </label>
+
+              <div className="profile-org-select-wrap">
+                <select
+                  id="profile-organization-select"
+                  value={selectedOrganizationId}
+                  onChange={handleOrganizationChange}
+                  disabled={
+                    isOrganizationsLoading || organizations.length === 0
+                  }
+                  aria-label="Switch organization"
+                >
+                  {isOrganizationsLoading ? (
+                    <option value="">Loading organizations...</option>
+                  ) : organizations.length === 0 ? (
+                    <option value="">No organization available</option>
+                  ) : (
+                    organizations.map((item) => (
+                      <option
+                        key={item.organization.id}
+                        value={item.organization.id}
+                      >
+                        {item.organization.name}
+                      </option>
+                    ))
+                  )}
+                </select>
+
+                <ChevronDown size={16} className="profile-org-select-icon" />
+              </div>
+
+              {selectedOrganization && (
+                <div className="profile-org-role">
+                  <ShieldCheck size={13} />
+                  Your role:{" "}
+                  {selectedOrganization.role?.replaceAll("_", " ") || "Member"}
+                </div>
+              )}
+
+              {organizationError && (
+                <p className="profile-org-error" role="alert">
+                  {organizationError}
+                </p>
+              )}
             </div>
 
             <div className="profile-sidebar-divider" />
@@ -207,7 +330,6 @@ export default function ProfilePage() {
             <div className="profile-help-icon">
               <BriefcaseBusiness size={18} />
             </div>
-
             <h3>Business details</h3>
             <p>
               Your business information is managed through your organization's
@@ -229,7 +351,6 @@ export default function ProfilePage() {
 
             <div className="profile-information-list">
               <Detail icon={UserRound} label="Full name" value={name} />
-
               <Detail icon={Mail} label="Email address" value={email} />
             </div>
 
@@ -254,11 +375,13 @@ export default function ProfilePage() {
 
             <div className="profile-section-divider" />
 
-            {isLoading ? (
+            {isLoading || isOrganizationsLoading ? (
               <div className="profile-state">
                 <LoaderCircle className="profile-loader" size={25} />
                 <strong>Loading business information</strong>
-                <span>Fetching your organization's saved details...</span>
+                <span>
+                  Fetching the selected organization's saved details...
+                </span>
               </div>
             ) : error ? (
               <div className="profile-error-state" role="alert">
@@ -273,12 +396,20 @@ export default function ProfilePage() {
                   <button
                     type="button"
                     className="profile-retry-button"
-                    onClick={loadOrganizationProfile}
+                    onClick={handleRetry}
                   >
                     <RefreshCw size={14} />
                     Try again
                   </button>
                 </div>
+              </div>
+            ) : !selectedOrganizationId ? (
+              <div className="profile-state">
+                <Building2 size={25} />
+                <strong>No organization selected</strong>
+                <span>
+                  Select an organization to view its business details.
+                </span>
               </div>
             ) : (
               <div className="profile-information-list">
@@ -287,19 +418,16 @@ export default function ProfilePage() {
                   label="Business name"
                   value={organization?.name}
                 />
-
                 <Detail
                   icon={Mail}
                   label="Business email"
                   value={organization?.email}
                 />
-
                 <Detail
                   icon={Phone}
                   label="Phone number"
                   value={organization?.phone}
                 />
-
                 <Detail
                   icon={MapPin}
                   label="Business address"
