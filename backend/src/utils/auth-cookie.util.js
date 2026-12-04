@@ -3,7 +3,7 @@ import { env } from "../config/env.js";
 const refreshCookieOptions = {
   httpOnly: true,
   secure: env.NODE_ENV === "production",
-  sameSite: "lax",
+  sameSite: env.NODE_ENV === "production" ? "none" : "lax",
   path: "/api/auth",
 };
 
