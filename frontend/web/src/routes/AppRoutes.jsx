@@ -33,6 +33,7 @@ import PurchaseListPage from "../features/purchases/pages/PurchaseListPage";
 import PurchaseDetailsPage from "../features/purchases/pages/PurchaseDetailsPage";
 import TeamMembersPage from "../features/team-members/pages/TeamMembersPage";
 import AcceptInvitationPage from "../features/organization/pages/AcceptInvitationPage";
+import SettingsPage from "../features/organization/pages/SettingsPage";
 
 import AppLayout from "../layouts/AppLayout";
 import AppLoader from "../shared/components/AppLoader";
@@ -209,6 +210,7 @@ function AppRoutes() {
         <Route path="/purchases/new" element={<CreatePurchasePage />} />
         <Route path="/team-members" element={<TeamMembersPage />} />
         <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
       </Route>
 
       {/* Default Routes */}

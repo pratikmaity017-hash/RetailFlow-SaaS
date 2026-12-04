@@ -54,7 +54,12 @@ const navigationItems = [
     icon: "team",
     available: true,
   },
-  { label: "Settings", icon: "settings", available: false },
+  {
+    label: "Settings",
+    path: "/settings",
+    icon: "settings",
+    available: true,
+  },
 ];
 
 const iconPaths = {
