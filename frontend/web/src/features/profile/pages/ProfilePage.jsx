@@ -178,6 +178,7 @@ export default function ProfilePage() {
     if (!isAccessible) return;
 
     localStorage.setItem(ORGANIZATION_STORAGE_KEY, organizationId);
+    window.dispatchEvent(new Event("retailflow:organization-changed"));
 
     setSelectedOrganizationId(organizationId);
   }

@@ -8,6 +8,8 @@ import {
   startPaymentReconciliationWorker,
   stopPaymentReconciliationWorker,
 } from "./src/workers/payment-reconciliation.worker.js";
+import { createServer } from "node:http";
+import { initializeSocketServer } from "./src/realtime/socket.js";
 
 let server;
 let isShuttingDown = false;
@@ -24,7 +26,11 @@ async function startServer() {
 
     const PORT = Number(process.env.PORT) || env.PORT || 3000;
 
-    server = app.listen(PORT, "0.0.0.0", () => {
+    server = createServer(app);
+
+    initializeSocketServer(server);
+
+    server.listen(PORT, "0.0.0.0", () => {
       console.log(`Server is running on port ${PORT}`);
     });
   } catch (err) {

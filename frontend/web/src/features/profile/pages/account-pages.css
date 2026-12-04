@@ -819,3 +819,230 @@
   font-size: 10px;
   line-height: 1.6;
 }
+
+.notifications-page {
+  min-width: 0;
+}
+
+.notifications-mark-all,
+.notifications-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 39px;
+  padding: 0 13px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  color: var(--color-text-secondary);
+  background: var(--color-surface);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.notifications-mark-all:hover,
+.notifications-refresh:hover {
+  color: var(--color-primary);
+  background: var(--color-primary-light);
+}
+
+.notifications-mark-all:disabled,
+.notifications-refresh:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.notifications-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 17px;
+}
+
+.notifications-filters {
+  display: flex;
+  gap: 5px;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-background);
+}
+
+.notifications-filters button {
+  min-height: 31px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--color-text-secondary);
+  background: transparent;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.notifications-filters button.active {
+  color: var(--color-primary);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.notifications-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notification-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+  padding: 19px;
+  border: 1px solid var(--color-border);
+  border-radius: 13px;
+  background: var(--color-surface);
+  transition: border-color 0.2s ease;
+}
+
+.notification-item.is-unread {
+  border-left: 3px solid var(--color-primary);
+  background: var(--color-primary-light);
+}
+
+.notification-item-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 39px;
+  height: 39px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  color: var(--color-primary);
+  background: var(--color-surface);
+}
+
+.notification-item-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.notification-item-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.notification-item-heading strong {
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.notification-item-content p {
+  margin: 7px 0;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.notification-item-content time {
+  color: var(--color-text-muted);
+  font-size: 10px;
+}
+
+.notification-unread-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+
+.notification-read-button {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  color: var(--color-primary);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.notification-read-button:hover {
+  background: var(--color-primary-light);
+}
+
+.notifications-state {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  min-height: 280px;
+  padding: 30px;
+  border: 1px solid var(--color-border);
+  border-radius: 15px;
+  color: var(--color-text-secondary);
+  background: var(--color-surface);
+  text-align: center;
+}
+
+.notifications-state strong {
+  color: var(--color-text-primary);
+  font-size: 14px;
+}
+
+.notifications-state p {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.notifications-state a {
+  color: var(--color-primary);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.notifications-spinner {
+  color: var(--color-primary);
+  animation: profile-spin 1s linear infinite;
+}
+
+.notifications-error {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 15px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  color: #c45c35;
+  background: var(--color-surface);
+  font-size: 11px;
+}
+
+@media (max-width: 600px) {
+  .notifications-toolbar {
+    align-items: stretch;
+  }
+
+  .notifications-mark-all {
+    font-size: 10px;
+  }
+
+  .notification-item {
+    gap: 10px;
+    padding: 13px;
+  }
+
+  .notification-item-icon {
+    width: 34px;
+    height: 34px;
+  }
+}

@@ -1,5 +1,6 @@
 import { Link, NavLink } from "react-router-dom";
 import { useAuth } from "../features/auth/useAuth";
+import { useNotifications } from "../features/notifications/NotificationContext";
 
 import "./global-header.css";
 
@@ -39,9 +40,11 @@ function HeaderIcon({ name }) {
 
 export default function GlobalHeader() {
   const { user } = useAuth();
+  const { unreadCount } = useNotifications();
 
   const displayName = user?.name?.trim() || "Account";
   const email = user?.email || "";
+
   const initials = displayName
     .split(/\s+/)
     .filter(Boolean)
@@ -62,10 +65,16 @@ export default function GlobalHeader() {
           className={({ isActive }) =>
             `global-header-icon-button ${isActive ? "active" : ""}`
           }
-          aria-label="Notifications"
+          aria-label={`Notifications, ${unreadCount} unread`}
           title="Notifications"
         >
           <HeaderIcon name="bell" />
+
+          {unreadCount > 0 && (
+            <span className="global-header-notification-badge">
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </span>
+          )}
         </NavLink>
 
         <Link

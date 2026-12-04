@@ -11,6 +11,7 @@ import Return from "../models/return.model.js";
 import { createAuditLog } from "./audit-log.service.js";
 
 import { createServiceError } from "../utils/service-error.util.js";
+import { notifyOrganizationMembers } from "./notification.service.js";
 
 function normalizeQuantity(value) {
   return Math.round((value + Number.EPSILON) * 1000) / 1000;
@@ -305,6 +306,27 @@ export async function createSale({ organizationId, userId, saleData }) {
         items: createdItems,
       };
     });
+
+    try {
+      await notifyOrganizationMembers({
+        organizationId,
+        actorId: userId,
+        type: "sale.created",
+        title: "New sale recorded",
+        message: `A sale worth ₹${(result.sale.totalPaise / 100).toFixed(2)} was recorded.`,
+        resourceType: "sale",
+        resourceId: result.sale._id,
+        metadata: {
+          totalPaise: result.sale.totalPaise,
+          currency: result.sale.currency,
+        },
+      });
+    } catch (notificationError) {
+      console.error(
+        "Sale notification delivery failed:",
+        notificationError.message,
+      );
+    }
 
     return result;
   } finally {
@@ -649,6 +671,23 @@ export const cancelSale = async ({
         restoredItems,
       };
     });
+
+    try {
+      await notifyOrganizationMembers({
+        organizationId,
+        actorId: userId,
+        type: "sale.cancelled",
+        title: "Sale cancelled",
+        message: "A sale was cancelled and its inventory was restored.",
+        resourceType: "sale",
+        resourceId: result.sale._id,
+      });
+    } catch (notificationError) {
+      console.error(
+        "Sale cancellation notification failed:",
+        notificationError.message,
+      );
+    }
 
     return result;
   } finally {

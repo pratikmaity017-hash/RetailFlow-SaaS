@@ -157,3 +157,22 @@
     padding: 2px;
   }
 }
+
+.global-header-notification-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border: 2px solid var(--color-surface);
+  border-radius: 20px;
+  color: #fff;
+  background: #e5484d;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+}
