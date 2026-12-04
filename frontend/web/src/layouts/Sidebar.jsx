@@ -44,7 +44,7 @@ const navigationItems = [
   },
   {
     label: "Purchases",
-    path: "/purchases/new",
+    path: "/purchases",
     icon: "purchases",
     available: true,
   },

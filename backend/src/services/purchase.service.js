@@ -793,3 +793,133 @@ export async function cancelPurchase({
 
   return cancelledPurchase;
 }
+
+export async function getPurchases({
+  organizationId,
+  status,
+  supplierId,
+  search,
+  from,
+  to,
+  page,
+  limit,
+}) {
+  const filter = {
+    organization: organizationId,
+  };
+
+  if (status) {
+    filter.status = status;
+  }
+
+  if (supplierId) {
+    if (!mongoose.isValidObjectId(supplierId)) {
+      throw createServiceError(
+        "Invalid supplier ID",
+        400,
+        "INVALID_SUPPLIER_ID",
+      );
+    }
+
+    filter.supplier = supplierId;
+  }
+
+  if (from || to) {
+    filter.purchaseDate = {};
+
+    if (from) {
+      filter.purchaseDate.$gte = from;
+    }
+
+    if (to) {
+      const endDate = new Date(to);
+      endDate.setUTCHours(23, 59, 59, 999);
+      filter.purchaseDate.$lte = endDate;
+    }
+  }
+
+  if (search) {
+    const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    filter.$or = [
+      { supplierName: { $regex: escapedSearch, $options: "i" } },
+      {
+        supplierInvoiceNumber: {
+          $regex: escapedSearch,
+          $options: "i",
+        },
+      },
+    ];
+
+    if (mongoose.isValidObjectId(search)) {
+      filter.$or.push({ _id: search });
+    }
+  }
+
+  const currentPage = page || 1;
+  const pageSize = limit || 20;
+  const skip = (currentPage - 1) * pageSize;
+
+  const [purchases, totalPurchases] = await Promise.all([
+    Purchase.find(filter)
+      .populate("supplier", "name phone email")
+      .populate("createdBy", "name")
+      .populate("cancelledBy", "name")
+      .sort({ purchaseDate: -1, createdAt: -1 })
+      .skip(skip)
+      .limit(pageSize)
+      .lean(),
+
+    Purchase.countDocuments(filter),
+  ]);
+
+  return {
+    purchases,
+    pagination: {
+      currentPage,
+      pageSize,
+      totalPurchases,
+      totalPages: Math.ceil(totalPurchases / pageSize),
+      hasNextPage: skip + purchases.length < totalPurchases,
+      hasPreviousPage: currentPage > 1,
+    },
+  };
+}
+
+export async function getPurchaseById({ organizationId, purchaseId }) {
+  if (
+    !mongoose.isValidObjectId(organizationId) ||
+    !mongoose.isValidObjectId(purchaseId)
+  ) {
+    throw createServiceError(
+      "Invalid purchase reference",
+      400,
+      "INVALID_PURCHASE_REFERENCE",
+    );
+  }
+
+  const purchase = await Purchase.findOne({
+    _id: purchaseId,
+    organization: organizationId,
+  })
+    .populate("createdBy", "name")
+    .populate("updatedBy", "name")
+    .populate("cancelledBy", "name")
+    .lean();
+
+  if (!purchase) {
+    throw createServiceError("Purchase not found", 404, "PURCHASE_NOT_FOUND");
+  }
+
+  const items = await PurchaseItem.find({
+    purchase: purchase._id,
+    organization: organizationId,
+  })
+    .sort({ createdAt: 1 })
+    .lean();
+
+  return {
+    purchase,
+    items,
+  };
+}

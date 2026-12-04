@@ -94,3 +94,27 @@ export const cancelPurchaseSchema = z
   .strict();
 
 export const purchaseIdSchema = objectIdSchema;
+
+export const listPurchasesQuerySchema = z
+  .object({
+    status: z
+      .enum(["draft", "ordered", "partially_received", "received", "cancelled"])
+      .optional(),
+
+    supplierId: objectIdSchema.optional(),
+
+    search: z.string().trim().max(100).optional(),
+
+    from: z.coerce.date().optional(),
+
+    to: z.coerce.date().optional(),
+
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+  })
+  .strict()
+  .refine((data) => !data.from || !data.to || data.from <= data.to, {
+    message: "Start date cannot be after end date",
+    path: ["from"],
+  });

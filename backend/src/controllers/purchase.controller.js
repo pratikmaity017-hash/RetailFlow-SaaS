@@ -3,6 +3,8 @@ import {
   orderPurchase,
   receivePurchase,
   cancelPurchase,
+  getPurchases,
+  getPurchaseById,
 } from "../services/purchase.service.js";
 
 export async function createPurchaseController(req, res, next) {
@@ -77,6 +79,40 @@ export async function cancelPurchaseController(req, res, next) {
       data: {
         purchase,
       },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getPurchasesController(req, res, next) {
+  try {
+    const result = await getPurchases({
+      organizationId: req.organization.id,
+      ...req.validatedQuery,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Purchases retrieved successfully",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getPurchaseByIdController(req, res, next) {
+  try {
+    const result = await getPurchaseById({
+      organizationId: req.organization.id,
+      purchaseId: req.params.purchaseId,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Purchase retrieved successfully",
+      data: result,
     });
   } catch (error) {
     next(error);
