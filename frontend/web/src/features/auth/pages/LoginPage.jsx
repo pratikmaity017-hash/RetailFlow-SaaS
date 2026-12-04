@@ -55,6 +55,24 @@ function LoginPage() {
       saveTokens(tokens);
       login(user);
 
+      const invitationToken = new URLSearchParams(location.search).get(
+        "invitationToken",
+      );
+
+      if (invitationToken) {
+        localStorage.setItem(
+          "retailflow_pending_invitation_token",
+          invitationToken,
+        );
+
+        navigate(
+          `/accept-invitation?token=${encodeURIComponent(invitationToken)}`,
+          { replace: true },
+        );
+
+        return;
+      }
+
       navigate("/dashboard", {
         replace: true,
         state: {
@@ -198,7 +216,19 @@ function LoginPage() {
 
             <p className="auth-footer">
               Don't have an account?{" "}
-              <Link to="/register">Create an account</Link>
+              <Link
+                to={
+                  new URLSearchParams(location.search).get("invitationToken")
+                    ? `/register?invitationToken=${encodeURIComponent(
+                        new URLSearchParams(location.search).get(
+                          "invitationToken",
+                        ),
+                      )}`
+                    : "/register"
+                }
+              >
+                Create an account
+              </Link>
             </p>
           </section>
 

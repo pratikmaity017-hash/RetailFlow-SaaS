@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 
 import { registerUser } from "../authService";
 import GoogleSignInButton from "../components/GoogleSignInButton";
@@ -13,6 +13,12 @@ function RegisterPage() {
     password: "",
     confirmPassword: "",
   });
+
+  const location = useLocation();
+
+  const invitationToken = new URLSearchParams(location.search).get(
+    "invitationToken",
+  );
 
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -58,13 +64,26 @@ function RegisterPage() {
         password: formData.password,
       });
 
-      navigate("/login", {
-        replace: true,
-        state: {
-          message: "Account created successfully. Please sign in.",
-          email,
+      if (invitationToken) {
+        localStorage.setItem(
+          "retailflow_pending_invitation_token",
+          invitationToken,
+        );
+      }
+
+      navigate(
+        invitationToken
+          ? `/login?invitationToken=${encodeURIComponent(invitationToken)}`
+          : "/login",
+        {
+          replace: true,
+          state: {
+            message:
+              "Account created successfully. Please verify your email and sign in.",
+            email,
+          },
         },
-      });
+      );
     } catch (err) {
       setError(err.message || "Unable to create your account.");
     } finally {

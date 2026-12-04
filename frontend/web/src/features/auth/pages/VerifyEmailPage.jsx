@@ -5,6 +5,10 @@ import { verifyEmail } from "../authService";
 
 function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
+
+  const invitationToken = localStorage.getItem(
+    "retailflow_pending_invitation_token",
+  );
   const token = searchParams.get("token");
 
   const [status, setStatus] = useState("loading");
@@ -87,7 +91,14 @@ function VerifyEmailPage() {
         )}
 
         {status !== "loading" && (
-          <Link to="/login" className="auth-submit">
+          <Link
+            to={
+              invitationToken
+                ? `/login?invitationToken=${encodeURIComponent(invitationToken)}`
+                : "/login"
+            }
+            className="auth-submit"
+          >
             Continue to sign in
           </Link>
         )}
