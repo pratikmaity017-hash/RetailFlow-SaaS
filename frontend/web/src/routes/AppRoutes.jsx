@@ -6,6 +6,9 @@ import LoginPage from "../features/auth/pages/LoginPage";
 import RegisterPage from "../features/auth/pages/RegisterPage";
 import VerifyEmailPage from "../features/auth/pages/VerifyEmailPage";
 
+import ProfilePage from "../features/profile/pages/ProfilePage";
+import NotificationsPage from "../features/profile/pages/NotificationsPage";
+
 import DashboardPage from "../features/dashboard/pages/DashboardPage";
 import CreateOrganizationPage from "../features/organization/pages/CreateOrganizationPage";
 
@@ -211,6 +214,8 @@ function AppRoutes() {
         <Route path="/team-members" element={<TeamMembersPage />} />
         <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
       </Route>
 
       {/* Default Routes */}
