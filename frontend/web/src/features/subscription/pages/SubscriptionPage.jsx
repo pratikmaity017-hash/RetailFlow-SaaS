@@ -389,18 +389,103 @@ export default function SubscriptionPage() {
   }
 
   async function handleChangePlan(plan) {
+    if (!isOwner || !organizationId) return;
+
     setConfirmation(null);
     setProcessingPlanCode(plan.code);
-    await runAction(
-      () =>
-        changeSubscriptionPlan(
-          organizationId,
-          plan.code,
-          selectedBillingInterval,
-        ),
-      `Your change to ${plan.name} has been scheduled for the end of the current billing period.`,
-      "Unable to schedule plan change.",
-    );
+    setActionLoading(true);
+    setToast(null);
+
+    try {
+      const response = await changeSubscriptionPlan(
+        organizationId,
+        plan.code,
+        selectedBillingInterval,
+      );
+
+      const checkoutData = response?.data?.checkout;
+
+      if (
+        !checkoutData?.keyId ||
+        !checkoutData?.orderId ||
+        !Number.isSafeInteger(checkoutData?.amount) ||
+        checkoutData.amount <= 0 ||
+        !checkoutData?.currency
+      ) {
+        throw new Error(
+          "Invalid plan change checkout information received from the server.",
+        );
+      }
+
+      await loadRazorpayCheckout();
+
+      const razorpay = new window.Razorpay({
+        key: checkoutData.keyId,
+        amount: checkoutData.amount,
+        currency: checkoutData.currency,
+        name: "RetailFlow",
+        description: `${checkoutData.plan?.name || plan.name} Plan Change`,
+        order_id: checkoutData.orderId,
+
+        handler: async (paymentResponse) => {
+          try {
+            await verifySubscriptionPayment(organizationId, {
+              orderId: paymentResponse.razorpay_order_id,
+              paymentId: paymentResponse.razorpay_payment_id,
+              signature: paymentResponse.razorpay_signature,
+            });
+
+            setPendingRecoveryOrderId("");
+            await loadData();
+
+            showToast(
+              "success",
+              "Payment verified. Your subscription information has been updated.",
+            );
+          } catch (err) {
+            setPendingRecoveryOrderId(
+              paymentResponse.razorpay_order_id || checkoutData.orderId,
+            );
+
+            showToast(
+              "error",
+              `${errorMessage(err, "Payment verification failed.")} If money was deducted, use Recover Payment.`,
+            );
+          } finally {
+            setProcessingPlanCode("");
+            setActionLoading(false);
+          }
+        },
+
+        modal: {
+          ondismiss: () => {
+            setProcessingPlanCode("");
+            setActionLoading(false);
+          },
+        },
+      });
+
+      razorpay.on("payment.failed", (paymentResponse) => {
+        showToast(
+          "error",
+          paymentResponse.error?.description ||
+            "Payment failed. Please try again.",
+        );
+
+        setProcessingPlanCode("");
+        setActionLoading(false);
+      });
+
+      razorpay.open();
+    } catch (err) {
+      showToast(
+        "error",
+        errorMessage(err, "Unable to start plan change checkout."),
+      );
+
+      setProcessingPlanCode("");
+      setActionLoading(false);
+    }
   }
 
   const selectedPlans = useMemo(
