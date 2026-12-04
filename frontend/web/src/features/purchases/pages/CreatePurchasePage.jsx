@@ -17,6 +17,7 @@ import {
   createPurchase,
   orderPurchase,
   receivePurchase,
+  cancelPurchase,
 } from "../purchaseService";
 import { getProducts, getProductVariants } from "../../products/productService";
 import { getSuppliers } from "../../suppliers/supplierService";
@@ -71,6 +72,8 @@ export default function CreatePurchasePage() {
   const [isReceiving, setIsReceiving] = useState(false);
   const [purchaseStatus, setPurchaseStatus] = useState("draft");
   const [receiveQuantities, setReceiveQuantities] = useState({});
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [cancellationReason, setCancellationReason] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -439,6 +442,34 @@ export default function CreatePurchasePage() {
     }
   }
 
+  async function handleCancelPurchase() {
+    if (!organizationId || !createdPurchaseId) return;
+
+    if (!cancellationReason.trim()) {
+      setError("Please provide a cancellation reason.");
+      return;
+    }
+
+    try {
+      setIsCancelling(true);
+      setError("");
+
+      const response = await cancelPurchase(
+        organizationId,
+        createdPurchaseId,
+        cancellationReason.trim(),
+      );
+
+      setPurchaseStatus("cancelled");
+      setSuccess(response?.message || "Purchase cancelled successfully.");
+      setCancellationReason("");
+    } catch (err) {
+      setError(getErrorMessage(err, "Unable to cancel purchase."));
+    } finally {
+      setIsCancelling(false);
+    }
+  }
+
   if (isLoading) {
     return (
       <main className="create-purchase-page">
@@ -543,6 +574,31 @@ export default function CreatePurchasePage() {
             disabled={isOrdering}
           >
             {isOrdering ? "Processing..." : "Mark as Ordered"}
+          </button>
+        </div>
+      )}
+
+      {createdPurchaseId && ["draft", "ordered"].includes(purchaseStatus) && (
+        <div className="create-purchase-alert error">
+          <div>
+            <strong>Cancel Purchase</strong>
+            <p>This action cannot be undone.</p>
+
+            <input
+              type="text"
+              value={cancellationReason}
+              onChange={(event) => setCancellationReason(event.target.value)}
+              maxLength={500}
+              placeholder="Enter cancellation reason..."
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleCancelPurchase}
+            disabled={isCancelling || !cancellationReason.trim()}
+          >
+            {isCancelling ? "Cancelling..." : "Cancel Purchase"}
           </button>
         </div>
       )}
