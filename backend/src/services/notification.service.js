@@ -12,11 +12,12 @@ export async function notifyOrganizationMembers({
   resourceId = null,
   metadata = {},
 }) {
-  const members = await Membership.find({
+  const memberFilter = {
     organization: organizationId,
     status: "active",
-    user: { $ne: actorId },
-  }).select("user");
+  };
+
+  const members = await Membership.find(memberFilter).select("user");
 
   if (!members.length) return [];
 

@@ -12,6 +12,7 @@ import {
 import { sendEmail } from "./email.service.js";
 import { createOrganizationInvitationTemplate } from "../templates/organization-invitation.template.js";
 import { withSubscriptionLimit } from "./subscription-limit.service.js";
+import { notifyOrganizationMembers } from "./notification.service.js";
 
 const INVITATION_EXPIRY_DAYS = 7;
 
@@ -232,6 +233,24 @@ export async function createOrganizationInvitation({
       "INVITATION_EMAIL_DELIVERY_FAILED",
       "The invitation could not be delivered. Please try again later",
     );
+  }
+
+  try {
+    await notifyOrganizationMembers({
+      organizationId,
+      actorId: actorUserId,
+      type: "team.invitation_sent",
+      title: "New team invitation",
+      message: `An invitation was sent to ${normalizedEmail} for the ${role} role.`,
+      resourceType: "organization_invitation",
+      resourceId: invitation._id,
+      metadata: {
+        email: normalizedEmail,
+        role,
+      },
+    });
+  } catch (error) {
+    console.error("Team invitation notification failed:", error.message);
   }
 
   return {

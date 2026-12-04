@@ -4,6 +4,7 @@ import StockMovement from "../models/stock-movement.model.js";
 import Product from "../models/product.model.js";
 import ProductVariant from "../models/product-variant.model.js";
 import { createAuditLog } from "./audit-log.service.js";
+import { notifyOrganizationMembers } from "./notification.service.js";
 import { createServiceError } from "../utils/service-error.util.js";
 
 export async function adjustStock({
@@ -158,6 +159,26 @@ export async function adjustStock({
         movement: movement[0],
       };
     });
+
+    try {
+      await notifyOrganizationMembers({
+        organizationId,
+        actorId: userId,
+        type: "inventory.adjusted",
+        title: "Inventory updated",
+        message: `Stock ${adjustmentData.type.replace("_", " ")}: ${result.movement.quantity} units.`,
+        resourceType: "inventory",
+        resourceId: result.inventory._id,
+        metadata: {
+          type: adjustmentData.type,
+          quantity: result.movement.quantity,
+          previousQuantity: result.movement.previousQuantity,
+          newQuantity: result.movement.newQuantity,
+        },
+      });
+    } catch (error) {
+      console.error("Inventory notification failed:", error.message);
+    }
 
     return result;
   } finally {

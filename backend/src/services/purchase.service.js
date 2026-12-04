@@ -8,11 +8,20 @@ import Supplier from "../models/supplier.model.js";
 import Product from "../models/product.model.js";
 import ProductVariant from "../models/product-variant.model.js";
 import { createAuditLog } from "./audit-log.service.js";
+import { notifyOrganizationMembers } from "./notification.service.js";
 
 import { createServiceError as createBaseServiceError } from "../utils/service-error.util.js";
 
 function createServiceError(message, statusCode, code) {
   return createBaseServiceError(statusCode, code, message);
+}
+
+async function sendPurchaseNotification(data) {
+  try {
+    await notifyOrganizationMembers(data);
+  } catch (error) {
+    console.error("Purchase notification failed:", error.message);
+  }
 }
 
 function isValidQuantity(value) {
@@ -297,6 +306,20 @@ export async function createPurchase({
       createdItems = savedItems;
     });
 
+    await sendPurchaseNotification({
+      organizationId,
+      actorId: userId,
+      type: "purchase.created",
+      title: "New purchase created",
+      message: `A purchase worth ₹${(createdPurchase.totalPaise / 100).toFixed(2)} was created.`,
+      resourceType: "purchase",
+      resourceId: createdPurchase._id,
+      metadata: {
+        totalPaise: createdPurchase.totalPaise,
+        status: createdPurchase.status,
+      },
+    });
+
     return {
       purchase: createdPurchase,
       items: createdItems,
@@ -354,6 +377,16 @@ export async function orderPurchase({ organizationId, purchaseId, userId }) {
       "PURCHASE_NOT_DRAFT",
     );
   }
+
+  await sendPurchaseNotification({
+    organizationId,
+    actorId: userId,
+    type: "purchase.ordered",
+    title: "Purchase order placed",
+    message: "A purchase order has been placed.",
+    resourceType: "purchase",
+    resourceId: purchase._id,
+  });
 
   return purchase;
 }
@@ -667,6 +700,20 @@ export async function receivePurchase({
       }
     }
 
+    await sendPurchaseNotification({
+      organizationId,
+      actorId: userId,
+      type: "purchase.received",
+      title: "Purchase stock received",
+      message: `Purchase stock received. Current purchase status: ${updatedPurchase.status}.`,
+      resourceType: "purchase",
+      resourceId: updatedPurchase._id,
+      metadata: {
+        status: updatedPurchase.status,
+        receivedItemCount: updatedItems.length,
+      },
+    });
+
     return {
       purchase: updatedPurchase,
       items: updatedItems,
@@ -791,6 +838,16 @@ export async function cancelPurchase({
     await session.endSession();
   }
 
+  await sendPurchaseNotification({
+    organizationId,
+    actorId: userId,
+    type: "purchase.cancelled",
+    title: "Purchase cancelled",
+    message: "A purchase has been cancelled.",
+    resourceType: "purchase",
+    resourceId: cancelledPurchase._id,
+  });
+  
   return cancelledPurchase;
 }
 
