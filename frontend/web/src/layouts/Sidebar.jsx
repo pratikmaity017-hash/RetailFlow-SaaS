@@ -96,6 +96,9 @@ const iconPaths = {
     "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z",
     "M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.7 2.94-.08-.02a1.7 1.7 0 0 0-1.8.58l-.05.07h-3.4l-.05-.07a1.7 1.7 0 0 0-1.8-.58l-.08.02-1.7-2.94.06-.06A1.7 1.7 0 0 0 9.6 15l-.08-.04v-3.4l.08-.04a1.7 1.7 0 0 0-.34-1.88l-.06-.06 1.7-2.94.08.02a1.7 1.7 0 0 0 1.8-.58l.05-.07h3.4l.05.07a1.7 1.7 0 0 0 1.8.58l.08-.02 1.7 2.94-.06.06a1.7 1.7 0 0 0-.34 1.88l.08.04v3.4l-.08.04Z",
   ],
+
+  advanced: ["M3 3v18h18", "m7 14 4-4 4 4 6-7", "M17 7h4v4"],
+
   logout: [
     "M10 17l5-5-5-5",
     "M15 12H3",
@@ -126,6 +129,10 @@ function SidebarIcon({ name, size = 20 }) {
     </svg>
   );
 }
+
+const ADVANCED_APP_URL = (
+  import.meta.env.VITE_ADVANCED_APP_URL || "http://localhost:5174/advanced"
+).replace(/\/+$/, "");
 
 export default function Sidebar() {
   const { logout } = useAuth();
@@ -260,6 +267,32 @@ export default function Sidebar() {
               );
             })}
           </nav>
+        </div>
+
+        <div className="sidebar-advanced-entry">
+          <a
+            href={ADVANCED_APP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`sidebar-advanced-link ${
+              isCollapsed ? "icon-only" : ""
+            }`}
+            title="Open Advanced Analytics"
+            onClick={closeMobileSidebar}
+          >
+            <span className="sidebar-advanced-icon">
+              <SidebarIcon name="advanced" size={21} />
+            </span>
+
+            {showLabels && (
+              <span className="sidebar-advanced-content">
+                <strong>Advanced Analytics</strong>
+                <small>Enterprise Intelligence</small>
+              </span>
+            )}
+
+            {showLabels && <span className="sidebar-advanced-badge">PRO</span>}
+          </a>
         </div>
 
         <div className="sidebar-footer">
