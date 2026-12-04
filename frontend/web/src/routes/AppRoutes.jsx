@@ -31,6 +31,7 @@ import SubscriptionPage from "../features/subscription/pages/SubscriptionPage";
 import CreatePurchasePage from "../features/purchases/pages/CreatePurchasePage";
 import PurchaseListPage from "../features/purchases/pages/PurchaseListPage";
 import PurchaseDetailsPage from "../features/purchases/pages/PurchaseDetailsPage";
+import TeamMembersPage from "../features/team-members/pages/TeamMembersPage";
 
 import AppLayout from "../layouts/AppLayout";
 import AppLoader from "../shared/components/AppLoader";
@@ -202,6 +203,7 @@ function AppRoutes() {
         <Route path="/purchases" element={<PurchaseListPage />} />
         <Route path="/purchases/:purchaseId" element={<PurchaseDetailsPage />} />
         <Route path="/purchases/new" element={<CreatePurchasePage />} />
+        <Route path="/team-members" element={<TeamMembersPage />} />
       </Route>
 
       {/* Default Routes */}

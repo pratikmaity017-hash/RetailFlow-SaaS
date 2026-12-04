@@ -48,7 +48,12 @@ const navigationItems = [
     icon: "purchases",
     available: true,
   },
-  { label: "Team Members", icon: "team", available: false },
+  {
+    label: "Team Members",
+    path: "/team-members",
+    icon: "team",
+    available: true,
+  },
   { label: "Settings", icon: "settings", available: false },
 ];
 
