@@ -13,7 +13,11 @@ import {
 } from "lucide-react";
 
 import Skeleton from "../../../shared/components/Skeleton";
-import { createPurchase, orderPurchase } from "../purchaseService";
+import {
+  createPurchase,
+  orderPurchase,
+  receivePurchase,
+} from "../purchaseService";
 import { getProducts, getProductVariants } from "../../products/productService";
 import { getSuppliers } from "../../suppliers/supplierService";
 import { getUserOrganizations } from "../../organization/organizationService";
@@ -63,6 +67,10 @@ export default function CreatePurchasePage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdPurchaseId, setCreatedPurchaseId] = useState("");
   const [isOrdering, setIsOrdering] = useState(false);
+  const [purchaseItems, setPurchaseItems] = useState([]);
+  const [isReceiving, setIsReceiving] = useState(false);
+  const [purchaseStatus, setPurchaseStatus] = useState("draft");
+  const [receiveQuantities, setReceiveQuantities] = useState({});
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -302,9 +310,23 @@ export default function CreatePurchasePage() {
 
       const createdPurchase = response?.data?.purchase;
 
+      const createdItems = response?.data?.items || [];
+
       if (!createdPurchase?._id) {
         throw new Error("Purchase was created, but its ID was not returned.");
       }
+      setPurchaseItems(createdItems);
+      setPurchaseStatus("draft");
+
+      setReceiveQuantities(
+        Object.fromEntries(
+          createdItems.map((item) => [
+            item._id,
+            Number((item.orderedQuantity - item.receivedQuantity).toFixed(3)),
+          ]),
+        ),
+      );
+
       setCreatedPurchaseId(createdPurchase._id);
       setSuccess(
         `Purchase created successfully. Reference: ${createdPurchase._id}`,
@@ -333,11 +355,87 @@ export default function CreatePurchasePage() {
         response?.message || "Purchase marked as ordered successfully.",
       );
 
-      setCreatedPurchaseId("");
+      setPurchaseStatus("ordered");
     } catch (err) {
       setError(getErrorMessage(err, "Unable to order purchase."));
     } finally {
       setIsOrdering(false);
+    }
+  }
+
+  async function handleReceivePurchase() {
+    if (!organizationId || !createdPurchaseId) return;
+
+    const receivingItems = purchaseItems
+      .map((item) => ({
+        purchaseItemId: item._id,
+        quantity: Number(receiveQuantities[item._id] || 0),
+      }))
+      .filter((item) => item.quantity > 0);
+
+    if (!receivingItems.length) {
+      setError("Enter a receiving quantity for at least one item.");
+      return;
+    }
+
+    const invalidItem = receivingItems.find((receivingItem) => {
+      const purchaseItem = purchaseItems.find(
+        (item) => item._id === receivingItem.purchaseItemId,
+      );
+
+      const remaining = Number(
+        (purchaseItem.orderedQuantity - purchaseItem.receivedQuantity).toFixed(
+          3,
+        ),
+      );
+
+      return (
+        receivingItem.quantity < 0.001 ||
+        Number(receivingItem.quantity.toFixed(3)) !== receivingItem.quantity ||
+        receivingItem.quantity > remaining
+      );
+    });
+
+    if (invalidItem) {
+      setError(
+        "Receiving quantity is invalid or exceeds the pending quantity.",
+      );
+      return;
+    }
+
+    try {
+      setIsReceiving(true);
+      setError("");
+
+      const response = await receivePurchase(
+        organizationId,
+        createdPurchaseId,
+        receivingItems,
+      );
+
+      const updatedItems = response?.data?.items || [];
+      const updatedPurchase = response?.data?.purchase;
+
+      setPurchaseItems(updatedItems);
+      setPurchaseStatus(updatedPurchase?.status || "partially_received");
+
+      setReceiveQuantities(
+        Object.fromEntries(
+          updatedItems.map((item) => [
+            item._id,
+            Number((item.orderedQuantity - item.receivedQuantity).toFixed(3)),
+          ]),
+        ),
+      );
+
+      setSuccess(
+        response?.message ||
+          "Purchase items received successfully. Inventory updated.",
+      );
+    } catch (err) {
+      setError(getErrorMessage(err, "Unable to receive purchase items."));
+    } finally {
+      setIsReceiving(false);
     }
   }
 
@@ -432,7 +530,7 @@ export default function CreatePurchasePage() {
         </div>
       )}
 
-      {createdPurchaseId && (
+      {createdPurchaseId && purchaseStatus === "draft" && (
         <div className="create-purchase-alert success">
           <div>
             <strong>Draft Purchase Created</strong>
@@ -448,6 +546,56 @@ export default function CreatePurchasePage() {
           </button>
         </div>
       )}
+
+      {createdPurchaseId &&
+        ["ordered", "partially_received"].includes(purchaseStatus) && (
+          <div className="create-purchase-alert success">
+            <div>
+              <strong>Receive Purchase</strong>
+              <p>Enter the quantity received for each pending item.</p>
+
+              {purchaseItems.map((item) => {
+                const remaining = Number(
+                  (item.orderedQuantity - item.receivedQuantity).toFixed(3),
+                );
+
+                if (remaining <= 0) return null;
+
+                return (
+                  <div key={item._id} style={{ marginTop: "14px" }}>
+                    <label>
+                      {item.productName || item.name || "Purchase Item"}
+                      {" — "}
+                      Remaining: {remaining}
+                    </label>
+
+                    <input
+                      type="number"
+                      min="0"
+                      max={remaining}
+                      step="0.001"
+                      value={receiveQuantities[item._id] ?? remaining}
+                      onChange={(event) =>
+                        setReceiveQuantities((previous) => ({
+                          ...previous,
+                          [item._id]: event.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleReceivePurchase}
+              disabled={isReceiving}
+            >
+              {isReceiving ? "Receiving..." : "Receive Items"}
+            </button>
+          </div>
+        )}
 
       <div className="create-purchase-layout">
         <section className="create-purchase-products-panel">
