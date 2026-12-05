@@ -9,6 +9,8 @@ GoogleSignin.configure({
 });
 
 export async function getGoogleIdToken() {
+  await GoogleSignin.signOut();
+
   await GoogleSignin.hasPlayServices({
     showPlayServicesUpdateDialog: true,
   });
