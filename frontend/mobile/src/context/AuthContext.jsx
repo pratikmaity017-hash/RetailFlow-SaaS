@@ -57,11 +57,17 @@ export function AuthProvider({ children }) {
 
       const tokens = await refreshRequest(stored.refreshToken);
 
+      const refreshedSession = {
+        ...stored,
+        ...tokens,
+      };
+
+      await saveSession(refreshedSession);
+
       const currentUser = await getCurrentUser(tokens.accessToken);
 
       const updated = {
-        ...stored,
-        ...tokens,
+        ...refreshedSession,
         user: currentUser,
       };
 
