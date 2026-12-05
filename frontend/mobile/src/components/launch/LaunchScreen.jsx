@@ -5,7 +5,6 @@ const COLORS = {
   background: "#050B2E",
   blue: "#245BFF",
   cyan: "#00D9FF",
-  violet: "#A52BFF",
   white: "#FFFFFF",
   muted: "#A7B7E8",
 };
@@ -17,8 +16,20 @@ export default function LaunchScreen({ onAnimationComplete }) {
   const brandOpacity = useRef(new Animated.Value(0)).current;
   const brandTranslate = useRef(new Animated.Value(18)).current;
   const loaderOpacity = useRef(new Animated.Value(0)).current;
+  const progressTranslate = useRef(new Animated.Value(-50)).current;
 
   useEffect(() => {
+    const progressLoop = Animated.loop(
+      Animated.timing(progressTranslate, {
+        toValue: 150,
+        duration: 1100,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
+
+    progressLoop.start();
+
     const animation = Animated.sequence([
       Animated.parallel([
         Animated.timing(logoOpacity, {
@@ -33,12 +44,14 @@ export default function LaunchScreen({ onAnimationComplete }) {
           useNativeDriver: true,
         }),
       ]),
+
       Animated.timing(glowOpacity, {
         toValue: 1,
         duration: 550,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
+
       Animated.parallel([
         Animated.timing(brandOpacity, {
           toValue: 1,
@@ -52,6 +65,7 @@ export default function LaunchScreen({ onAnimationComplete }) {
           useNativeDriver: true,
         }),
       ]),
+
       Animated.timing(loaderOpacity, {
         toValue: 1,
         duration: 350,
@@ -65,7 +79,10 @@ export default function LaunchScreen({ onAnimationComplete }) {
       }
     });
 
-    return () => animation.stop();
+    return () => {
+      animation.stop();
+      progressLoop.stop();
+    };
   }, [
     logoScale,
     logoOpacity,
@@ -73,6 +90,8 @@ export default function LaunchScreen({ onAnimationComplete }) {
     brandOpacity,
     brandTranslate,
     loaderOpacity,
+    progressTranslate,
+    onAnimationComplete,
   ]);
 
   return (
@@ -117,7 +136,9 @@ export default function LaunchScreen({ onAnimationComplete }) {
             Retail<Text style={styles.brandAccent}>Flow</Text>
           </Text>
 
-          <Text style={styles.tagline}>SHOP • MANAGE • GROW</Text>
+          <Text style={styles.tagline}>
+            SHOP {"\u2022"} MANAGE {"\u2022"} GROW
+          </Text>
         </Animated.View>
       </View>
 
@@ -125,7 +146,14 @@ export default function LaunchScreen({ onAnimationComplete }) {
         style={[styles.loadingContainer, { opacity: loaderOpacity }]}
       >
         <View style={styles.loadingTrack}>
-          <Animated.View style={styles.loadingProgress} />
+          <Animated.View
+            style={[
+              styles.loadingProgress,
+              {
+                transform: [{ translateX: progressTranslate }],
+              },
+            ]}
+          />
         </View>
 
         <Text style={styles.loadingText}>Preparing your workspace</Text>
@@ -204,7 +232,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   loadingProgress: {
-    width: "55%",
+    width: 50,
     height: "100%",
     backgroundColor: COLORS.cyan,
     borderRadius: 10,

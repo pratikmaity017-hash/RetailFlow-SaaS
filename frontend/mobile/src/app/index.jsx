@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Redirect } from "expo-router";
 import { useAuth } from "../context/AuthContext";
 import LaunchScreen from "../components/launch/LaunchScreen";
@@ -11,6 +11,10 @@ export default function IndexPage() {
   const [animationFinished, setAnimationFinished] = useState(false);
   const [minimumTimeFinished, setMinimumTimeFinished] = useState(false);
 
+  const handleAnimationComplete = useCallback(() => {
+    setAnimationFinished(true);
+  }, []);
+
   useEffect(() => {
     const timer = setTimeout(() => {
       setMinimumTimeFinished(true);
@@ -20,9 +24,7 @@ export default function IndexPage() {
   }, []);
 
   if (status === "loading" || !animationFinished || !minimumTimeFinished) {
-    return (
-      <LaunchScreen onAnimationComplete={() => setAnimationFinished(true)} />
-    );
+    return <LaunchScreen onAnimationComplete={handleAnimationComplete} />;
   }
 
   return status === "authenticated" ? (

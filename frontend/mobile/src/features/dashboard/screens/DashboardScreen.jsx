@@ -14,11 +14,16 @@ import AppHeader from "../../../components/layout/AppHeader";
 import AppCard from "../../../components/ui/AppCard";
 import AppButton from "../../../components/ui/AppButton";
 
-import { useAuth } from "../../auth/AuthContext";
+import { useAuth } from "../../../context/AuthContext";
 import {
   getUserOrganizations,
   getOrganizationContext,
 } from "../../organization/organizationService";
+import {
+  getSelectedOrganizationId,
+  saveSelectedOrganizationId,
+  clearSelectedOrganizationId,
+} from "../../organization/organizationStorage";
 import { getProducts } from "../../products/productService";
 
 import theme from "../../../theme";
@@ -49,17 +54,35 @@ export default function DashboardScreen() {
       try {
         setOrganizationError("");
 
-        const response = await getUserOrganizations();
+        const [response, savedOrganizationId] = await Promise.all([
+          getUserOrganizations(),
+          getSelectedOrganizationId(),
+        ]);
+
         const availableOrganizations = response?.data?.organizations || [];
 
         if (!isMounted) return;
 
         setOrganizations(availableOrganizations);
 
-        if (availableOrganizations.length === 1) {
-          setSelectedOrganizationId(availableOrganizations[0].organization.id);
+        const savedOrganizationExists = availableOrganizations.some(
+          (item) => item.organization.id === savedOrganizationId,
+        );
+
+        let nextOrganizationId = "";
+
+        if (savedOrganizationExists) {
+          nextOrganizationId = savedOrganizationId;
+        } else if (availableOrganizations.length === 1) {
+          nextOrganizationId = availableOrganizations[0].organization.id;
+        }
+
+        setSelectedOrganizationId(nextOrganizationId);
+
+        if (nextOrganizationId) {
+          await saveSelectedOrganizationId(nextOrganizationId);
         } else {
-          setSelectedOrganizationId("");
+          await clearSelectedOrganizationId();
         }
       } catch (error) {
         if (isMounted) {
@@ -143,12 +166,17 @@ export default function DashboardScreen() {
     };
   }, [selectedOrganizationId]);
 
-  const handleOrganizationSelect = (organizationId) => {
+  const handleOrganizationSelect = async (organizationId) => {
     setSelectedOrganizationId(organizationId);
     setOrganizationContext(null);
     setContextError("");
-  };
 
+    try {
+      await saveSelectedOrganizationId(organizationId);
+    } catch (error) {
+      console.warn("Unable to save selected organization:", error.message);
+    }
+  };
   const handleRetry = () => {
     setOrganizationError("");
     setIsOrganizationsLoading(true);
