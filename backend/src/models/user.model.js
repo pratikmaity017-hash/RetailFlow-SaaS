@@ -34,6 +34,27 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    welcomeEmailEligible: {
+      type: Boolean,
+      default: false,
+    },
+
+    welcomeEmailStatus: {
+      type: String,
+      enum: ["not_eligible", "pending", "sending", "sent", "failed"],
+      default: "not_eligible",
+    },
+
+    welcomeEmailAttemptedAt: {
+      type: Date,
+      default: null,
+    },
+
+    welcomeEmailSentAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,

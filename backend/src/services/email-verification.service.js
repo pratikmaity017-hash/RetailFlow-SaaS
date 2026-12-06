@@ -12,6 +12,7 @@ import {
 import { sendEmail } from "./email.service.js";
 import { createEmailVerificationTemplate } from "../templates/email-verification.template.js";
 import { notifyPendingInvitationsForUser } from "./organization-invitation.service.js";
+import { sendWelcomeEmailIfEligible } from "./welcome-email.service.js";
 
 const TOKEN_EXPIRY_MINUTES = 30;
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -332,6 +333,12 @@ export async function verifyEmailVerificationToken({ token }) {
       await notifyPendingInvitationsForUser(verifiedUserId);
     } catch (error) {
       console.error("Pending invitation notification failed:", error.message);
+    }
+
+    try {
+      await sendWelcomeEmailIfEligible(verifiedUserId);
+    } catch (error) {
+      console.error("Welcome Email trigger failed:", error.message);
     }
   }
   return {

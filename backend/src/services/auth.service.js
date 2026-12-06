@@ -7,6 +7,7 @@ import AuthIdentity from "../models/auth-identity.model.js";
 import RefreshSession from "../models/refresh-session.model.js";
 import { env } from "../config/env.js";
 import { sendEmailVerification } from "./email-verification.service.js";
+import { sendWelcomeEmailIfEligible } from "./welcome-email.service.js";
 
 import { verifyGoogleIdToken } from "../utils/google-id-token.util.js";
 import { hashPassword, comparePassword } from "../utils/password.util.js";
@@ -66,6 +67,8 @@ export async function registerUser({ name, email, password }) {
             name,
             email: normalizedEmail,
             passwordHash,
+            welcomeEmailEligible: true,
+            welcomeEmailStatus: "pending",
           },
         ],
         { session },
@@ -171,6 +174,10 @@ export async function loginUser({ email, password, userAgent, ipAddress }) {
       "Your account is disabled",
     );
   }
+
+  // Retry Welcome Email for eligible, verified new accounts.
+  // Existing accounts are not eligible.
+  await sendWelcomeEmailIfEligible(user._id);
 
   const refreshToken = generateRefreshToken();
   const tokenHash = hashRefreshToken(refreshToken);
@@ -407,6 +414,8 @@ export async function logoutAllSessions({ userId }) {
 }
 
 export async function googleLoginUser({ idToken, userAgent, ipAddress }) {
+  let createdNewUser = false;
+
   // Verify Google's signed ID token.
   const googleProfile = await verifyGoogleIdToken(idToken);
 
@@ -444,6 +453,8 @@ export async function googleLoginUser({ idToken, userAgent, ipAddress }) {
               name: name.slice(0, 100),
               email,
               emailVerifiedAt: now,
+              welcomeEmailEligible: true,
+              welcomeEmailStatus: "pending",
             },
           ],
           { session: dbSession },
@@ -465,6 +476,7 @@ export async function googleLoginUser({ idToken, userAgent, ipAddress }) {
         );
 
         authIdentity = newIdentity;
+        createdNewUser = true;
       });
     } catch (error) {
       // Handle concurrent Google sign-ins or an account
@@ -515,6 +527,10 @@ export async function googleLoginUser({ idToken, userAgent, ipAddress }) {
       "Your account is disabled.",
     );
   }
+
+  // Retry Welcome Email for eligible Google accounts.
+  // Existing accounts are protected by welcomeEmailEligible.
+  await sendWelcomeEmailIfEligible(user._id);
 
   // Record successful use of this identity.
   await AuthIdentity.updateOne(
