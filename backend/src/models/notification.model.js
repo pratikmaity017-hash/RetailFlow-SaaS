@@ -85,6 +85,22 @@ notificationSchema.index({
   readAt: 1,
 });
 
+// Prevent duplicate received-invitation notifications.
+notificationSchema.index(
+  {
+    recipient: 1,
+    resourceId: 1,
+    type: 1,
+  },
+  {
+    unique: true,
+    partialFilterExpression: {
+      type: "team.invitation_received",
+      resourceType: "organization_invitation",
+    },
+  },
+);
+
 const Notification = mongoose.model("Notification", notificationSchema);
 
 export default Notification;

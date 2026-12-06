@@ -12,7 +12,10 @@ import {
 import { sendEmail } from "./email.service.js";
 import { createOrganizationInvitationTemplate } from "../templates/organization-invitation.template.js";
 import { withSubscriptionLimit } from "./subscription-limit.service.js";
-import { notifyOrganizationMembers } from "./notification.service.js";
+import {
+  notifyOrganizationMembers,
+  createInvitationReceivedNotification,
+} from "./notification.service.js";
 
 const INVITATION_EXPIRY_DAYS = 7;
 
@@ -67,7 +70,7 @@ export async function createOrganizationInvitation({
   }
 
   // Find the actor and prevent self-invitation.
-  const actor = await User.findById(actorUserId).select("email").lean();
+  const actor = await User.findById(actorUserId).select("name email").lean();
 
   if (!actor) {
     throw createServiceError(404, "ACTOR_NOT_FOUND", "Inviting user not found");
@@ -85,7 +88,7 @@ export async function createOrganizationInvitation({
   const invitedUser = await User.findOne({
     email: normalizedEmail,
   })
-    .select("name email status")
+    .select("name email status emailVerifiedAt")
     .lean();
 
   if (invitedUser && invitedUser.status !== "active") {
@@ -236,6 +239,26 @@ export async function createOrganizationInvitation({
   }
 
   try {
+    if (invitedUser?.emailVerifiedAt) {
+      try {
+        await createInvitationReceivedNotification({
+          organizationId,
+          recipientId: invitedUser._id,
+          actorId: actorUserId,
+          invitationId: invitation._id,
+          organizationName: organization.name,
+          inviterName: actor.name,
+          role,
+          expiresAt,
+        });
+      } catch (error) {
+        console.error(
+          "Invitation received notification failed:",
+          error.message,
+        );
+      }
+    }
+
     await notifyOrganizationMembers({
       organizationId,
       actorId: actorUserId,
@@ -260,4 +283,62 @@ export async function createOrganizationInvitation({
     status: invitation.status,
     expiresAt: invitation.expiresAt,
   };
+}
+
+export async function notifyPendingInvitationsForUser(userId) {
+  const user = await User.findOne({
+    _id: userId,
+    status: "active",
+    emailVerifiedAt: { $ne: null },
+  })
+    .select("_id name email emailVerifiedAt")
+    .lean();
+
+  if (!user) return;
+
+  const now = new Date();
+
+  const invitations = await OrganizationInvitation.find({
+    email: user.email.toLowerCase(),
+    status: "pending",
+    expiresAt: { $gt: now },
+  }).lean();
+
+  for (const invitation of invitations) {
+    try {
+      const [organization, inviter] = await Promise.all([
+        Organization.findOne({
+          _id: invitation.organization,
+          status: "active",
+        })
+          .select("_id name")
+          .lean(),
+
+        User.findOne({
+          _id: invitation.invitedBy,
+          status: "active",
+        })
+          .select("_id name")
+          .lean(),
+      ]);
+
+      if (!organization || !inviter) continue;
+
+      await createInvitationReceivedNotification({
+        organizationId: organization._id,
+        recipientId: user._id,
+        actorId: inviter._id,
+        invitationId: invitation._id,
+        organizationName: organization.name,
+        inviterName: inviter.name,
+        role: invitation.role,
+        expiresAt: invitation.expiresAt,
+      });
+    } catch (error) {
+      console.error(
+        `Invitation notification failed for ${invitation._id}:`,
+        error.message,
+      );
+    }
+  }
 }

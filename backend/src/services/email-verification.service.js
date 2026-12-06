@@ -11,6 +11,7 @@ import {
 } from "../utils/email-verification-token.js";
 import { sendEmail } from "./email.service.js";
 import { createEmailVerificationTemplate } from "../templates/email-verification.template.js";
+import { notifyPendingInvitationsForUser } from "./organization-invitation.service.js";
 
 const TOKEN_EXPIRY_MINUTES = 30;
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -229,6 +230,8 @@ export async function sendEmailVerification({ user, authIdentity }) {
 }
 
 export async function verifyEmailVerificationToken({ token }) {
+  let verifiedUserId = null;
+
   if (typeof token !== "string" || token.length !== 43) {
     throw createVerificationError(
       "Invalid or expired verification link.",
@@ -317,12 +320,20 @@ export async function verifyEmailVerificationToken({ token }) {
         { session },
       );
 
+      verifiedUserId = user._id;
       verificationResult = true;
     });
   } finally {
     await session.endSession();
   }
 
+  if (verificationResult && verifiedUserId) {
+    try {
+      await notifyPendingInvitationsForUser(verifiedUserId);
+    } catch (error) {
+      console.error("Pending invitation notification failed:", error.message);
+    }
+  }
   return {
     verified: verificationResult,
     message: "Email address verified successfully.",

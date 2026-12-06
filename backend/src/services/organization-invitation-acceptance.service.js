@@ -8,8 +8,7 @@ import User from "../models/user.model.js";
 import { createServiceError } from "../utils/service-error.util.js";
 import { hashOrganizationInvitationToken } from "../utils/organization-invitation-token.js";
 
-export async function acceptOrganizationInvitation({ userId, token }) {
-  const tokenHash = hashOrganizationInvitationToken(token);
+async function acceptInvitation({ userId, tokenHash, invitationId }) {
   const session = await mongoose.startSession();
 
   let result;
@@ -19,10 +18,12 @@ export async function acceptOrganizationInvitation({ userId, token }) {
     await session.withTransaction(async () => {
       const now = new Date();
 
-      // Find the invitation using its hashed token.
-      const invitation = await OrganizationInvitation.findOne({
-        tokenHash,
-      }).session(session);
+      const invitationFilter = tokenHash
+        ? { tokenHash }
+        : { _id: invitationId };
+
+      const invitation =
+        await OrganizationInvitation.findOne(invitationFilter).session(session);
 
       if (!invitation) {
         throw createServiceError(
@@ -40,7 +41,6 @@ export async function acceptOrganizationInvitation({ userId, token }) {
         );
       }
 
-      // Mark expired invitations as expired.
       if (invitation.expiresAt <= now) {
         await OrganizationInvitation.updateOne(
           {
@@ -53,7 +53,6 @@ export async function acceptOrganizationInvitation({ userId, token }) {
           { session },
         );
 
-        // Return from the transaction so the expiry update commits.
         acceptanceError = createServiceError(
           410,
           "INVITATION_EXPIRED",
@@ -63,7 +62,6 @@ export async function acceptOrganizationInvitation({ userId, token }) {
         return;
       }
 
-      // Load the authenticated user.
       const user = await User.findById(userId)
         .select("email status emailVerifiedAt")
         .session(session);
@@ -92,7 +90,6 @@ export async function acceptOrganizationInvitation({ userId, token }) {
         );
       }
 
-      // The authenticated user's email must match the invitation.
       if (user.email.toLowerCase() !== invitation.email.toLowerCase()) {
         throw createServiceError(
           403,
@@ -101,7 +98,6 @@ export async function acceptOrganizationInvitation({ userId, token }) {
         );
       }
 
-      // Confirm that the organization is still active.
       const organization = await Organization.findOne({
         _id: invitation.organization,
         status: "active",
@@ -117,7 +113,6 @@ export async function acceptOrganizationInvitation({ userId, token }) {
         );
       }
 
-      // Prevent duplicate memberships.
       const existingMembership = await Membership.findOne({
         user: user._id,
         organization: organization._id,
@@ -134,7 +129,6 @@ export async function acceptOrganizationInvitation({ userId, token }) {
         );
       }
 
-      // Atomically claim the pending invitation.
       const acceptedInvitation = await OrganizationInvitation.findOneAndUpdate(
         {
           _id: invitation._id,
@@ -161,7 +155,6 @@ export async function acceptOrganizationInvitation({ userId, token }) {
         );
       }
 
-      // Create the active organization membership.
       const [membership] = await Membership.create(
         [
           {
@@ -205,4 +198,37 @@ export async function acceptOrganizationInvitation({ userId, token }) {
   }
 
   return result;
+}
+
+export async function acceptOrganizationInvitation({ userId, token }) {
+  if (typeof token !== "string" || !token.trim()) {
+    throw createServiceError(
+      400,
+      "INVALID_INVITATION",
+      "A valid invitation token is required",
+    );
+  }
+
+  return acceptInvitation({
+    userId,
+    tokenHash: hashOrganizationInvitationToken(token),
+  });
+}
+
+export async function acceptOrganizationInvitationById({
+  userId,
+  invitationId,
+}) {
+  if (!mongoose.isValidObjectId(invitationId)) {
+    throw createServiceError(
+      400,
+      "INVALID_INVITATION",
+      "A valid invitation ID is required",
+    );
+  }
+
+  return acceptInvitation({
+    userId,
+    invitationId,
+  });
 }

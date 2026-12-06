@@ -25,6 +25,7 @@ import razorpayWebhookRoute from "./routes/razorpay-webhook.routes.js";
 import auditLogRoutes from "./routes/audit-log.routes.js";
 import internalProfitReportingRoutes from "./routes/internal-profit-reporting.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
+import invitationNotificationRoutes from "./routes/invitation-notification.routes.js";
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -126,6 +127,7 @@ app.use(
   internalProfitReportingRoutes,
 );
 app.use("/api/organizations/:organizationId/notifications", notificationRoutes);
+app.use("/api/notifications/invitations", invitationNotificationRoutes);
 
 app.use(notFoundMiddleware);
 app.use(errorMiddleware);

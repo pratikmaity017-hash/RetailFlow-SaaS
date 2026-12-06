@@ -2,6 +2,59 @@ import Membership from "../models/membership.model.js";
 import Notification from "../models/notification.model.js";
 import { emitToUser } from "../realtime/socket.js";
 
+export async function createInvitationReceivedNotification({
+  organizationId,
+  recipientId,
+  actorId,
+  invitationId,
+  organizationName,
+  inviterName,
+  role,
+  expiresAt,
+}) {
+  let notification;
+
+  try {
+    notification = await Notification.create({
+      organization: organizationId,
+      recipient: recipientId,
+      actor: actorId,
+      type: "team.invitation_received",
+      title: "You're invited to join a team",
+      message: `${inviterName} invited you to join ${organizationName} as ${role}.`,
+      resourceType: "organization_invitation",
+      resourceId: invitationId,
+      metadata: {
+        organizationName,
+        inviterName,
+        role,
+        expiresAt,
+      },
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return null;
+    }
+
+    throw error;
+  }
+
+  emitToUser(recipientId.toString(), "notification:new", {
+    id: notification._id.toString(),
+    organizationId: organizationId.toString(),
+    type: notification.type,
+    title: notification.title,
+    message: notification.message,
+    resourceType: notification.resourceType,
+    resourceId: notification.resourceId.toString(),
+    metadata: notification.metadata,
+    readAt: notification.readAt,
+    createdAt: notification.createdAt,
+  });
+
+  return notification;
+}
+
 export async function notifyOrganizationMembers({
   organizationId,
   actorId,
