@@ -21,6 +21,8 @@ function getBasePath(organizationId) {
   return `/api/organizations/${encodeURIComponent(organizationId)}/notifications`;
 }
 
+// Existing organization notifications
+
 export async function getNotifications(organizationId, params = {}) {
   const response = await apiClient.get(getBasePath(organizationId), {
     params,
@@ -52,6 +54,33 @@ export async function markNotificationRead(organizationId, notificationId) {
 export async function markAllNotificationsRead(organizationId) {
   const response = await apiClient.patch(
     `${getBasePath(organizationId)}/read-all`,
+    {},
+    { headers: getHeaders() },
+  );
+
+  return response.data?.data;
+}
+
+// Invitation notifications (user-scoped; no organization membership required)
+
+const INVITATION_NOTIFICATION_PATH = "/api/notifications/invitations";
+
+export async function getInvitationNotifications(params = {}) {
+  const response = await apiClient.get(INVITATION_NOTIFICATION_PATH, {
+    params,
+    headers: getHeaders(),
+  });
+
+  return response.data?.data;
+}
+
+export async function acceptInvitationFromNotification(invitationId) {
+  if (!invitationId) {
+    throw new Error("Invitation ID is required");
+  }
+
+  const response = await apiClient.post(
+    `${INVITATION_NOTIFICATION_PATH}/${encodeURIComponent(invitationId)}/accept`,
     {},
     { headers: getHeaders() },
   );

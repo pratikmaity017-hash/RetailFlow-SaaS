@@ -67,7 +67,6 @@ export default function DashboardPage() {
 
         if (availableOrganizations.length === 0) {
           setSelectedOrganizationId("");
-
           localStorage.removeItem(ORGANIZATION_STORAGE_KEY);
           return;
         }
@@ -85,7 +84,6 @@ export default function DashboardPage() {
           : availableOrganizations[0].organization.id;
 
         setSelectedOrganizationId(organizationId);
-
         localStorage.setItem(ORGANIZATION_STORAGE_KEY, organizationId);
       } catch (err) {
         if (isMounted) {
@@ -100,8 +98,22 @@ export default function DashboardPage() {
 
     loadOrganizations();
 
+    const handleMembershipUpdated = () => {
+      loadOrganizations();
+    };
+
+    window.addEventListener(
+      "retailflow:organization-membership-updated",
+      handleMembershipUpdated,
+    );
+
     return () => {
       isMounted = false;
+
+      window.removeEventListener(
+        "retailflow:organization-membership-updated",
+        handleMembershipUpdated,
+      );
     };
   }, []);
 

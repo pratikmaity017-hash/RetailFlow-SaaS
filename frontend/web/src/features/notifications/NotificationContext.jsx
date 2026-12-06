@@ -9,11 +9,15 @@ import { io } from "socket.io-client";
 
 import { useAuth } from "../auth/useAuth";
 import { getAccessToken } from "../../services/api/tokenStorage";
-import { getUnreadCount } from "./notificationService";
+import {
+  getUnreadCount,
+  getInvitationNotifications,
+} from "./notificationService";
 
 const NotificationContext = createContext(null);
 
 const ORGANIZATION_STORAGE_KEY = "retailflow_selected_organization_id";
+const INVITATION_NOTIFICATION_TYPE = "team.invitation_received";
 
 export function NotificationProvider({ children }) {
   const { user, isAuthenticated } = useAuth();
@@ -26,17 +30,40 @@ export function NotificationProvider({ children }) {
   const [isConnected, setIsConnected] = useState(false);
 
   const refreshUnreadCount = useCallback(async () => {
-    if (!organizationId || !isAuthenticated) {
+    if (!isAuthenticated) {
       setUnreadCount(0);
       return;
     }
 
-    try {
-      const count = await getUnreadCount(organizationId);
-      setUnreadCount(count);
-    } catch (error) {
-      console.error("Unable to load unread notification count:", error);
+    const countRequests = [];
+
+    if (organizationId) {
+      countRequests.push(
+        getUnreadCount(organizationId).catch((error) => {
+          console.error(
+            "Unable to load organization notification count:",
+            error,
+          );
+          return 0;
+        }),
+      );
+    } else {
+      countRequests.push(Promise.resolve(0));
     }
+
+    countRequests.push(
+      getInvitationNotifications({ limit: 1 })
+        .then((result) => result?.unreadCount ?? 0)
+        .catch((error) => {
+          console.error("Unable to load invitation notification count:", error);
+          return 0;
+        }),
+    );
+
+    const [organizationCount, invitationCount] =
+      await Promise.all(countRequests);
+
+    setUnreadCount(organizationCount + invitationCount);
   }, [organizationId, isAuthenticated]);
 
   useEffect(() => {
@@ -102,7 +129,14 @@ export function NotificationProvider({ children }) {
       const currentOrganizationId =
         localStorage.getItem(ORGANIZATION_STORAGE_KEY) || "";
 
-      if (notification.organizationId !== currentOrganizationId) {
+      const isInvitation = notification.type === INVITATION_NOTIFICATION_TYPE;
+
+      // Invitation notifications are user-scoped.
+      // They must not be filtered by the selected organization.
+      if (
+        !isInvitation &&
+        notification.organizationId !== currentOrganizationId
+      ) {
         return;
       }
 

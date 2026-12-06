@@ -1046,3 +1046,129 @@
     height: 34px;
   }
 }
+
+/* =========================================
+   Invitation Notifications
+========================================= */
+
+.notification-item.is-invitation {
+  position: relative;
+  border-color: var(--color-border);
+}
+
+.notification-item.is-invitation.is-unread {
+  border-left: 3px solid var(--color-primary);
+}
+
+.notification-invitation-details {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  margin: 15px 0;
+  padding: 15px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: var(--color-background);
+}
+
+.notification-invitation-details > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.notification-invitation-details > div svg {
+  flex-shrink: 0;
+  color: var(--color-primary);
+}
+
+.notification-invitation-details strong {
+  color: var(--color-text-primary);
+  font-weight: 750;
+}
+
+.notification-invitation-status {
+  width: fit-content;
+  padding: 5px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  background: var(--color-surface);
+}
+
+.notification-accept-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 39px;
+  margin-top: 3px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: #fff;
+  background: var(--color-primary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    transform 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.notification-accept-button:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+  transform: translateY(-1px);
+}
+
+.notification-accept-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.notifications-success {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 15px;
+  padding: 12px 14px;
+  border: 1px solid rgba(22, 163, 74, 0.25);
+  border-radius: 9px;
+  color: #16a34a;
+  background: rgba(22, 163, 74, 0.07);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.notifications-success svg {
+  flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+  .notification-invitation-details {
+    gap: 10px;
+    margin: 12px 0;
+    padding: 12px;
+  }
+
+  .notification-invitation-details > div {
+    font-size: 10px;
+  }
+
+  .notification-accept-button {
+    width: 100%;
+    min-height: 42px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notification-accept-button {
+    transition: none;
+  }
+}
