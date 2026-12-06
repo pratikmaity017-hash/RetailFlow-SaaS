@@ -142,6 +142,8 @@ function AppRoutes() {
       />
 
       <Route path="/verify-email" element={<VerifyEmailPage />} />
+      {/* Public invitation entry; page handles authentication */}
+      <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
 
       {/* Protected Organization Onboarding Route */}
       <Route
@@ -212,7 +214,6 @@ function AppRoutes() {
         />
         <Route path="/purchases/new" element={<CreatePurchasePage />} />
         <Route path="/team-members" element={<TeamMembersPage />} />
-        <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
