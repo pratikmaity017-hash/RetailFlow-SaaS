@@ -42,9 +42,14 @@ RetailFlow Team
 </head>
 <body style="margin:0;padding:0;background-color:#f4f6f8;font-family:Arial,sans-serif;color:#202124;">
   <div style="max-width:560px;margin:40px auto;padding:32px 24px;background-color:#ffffff;border-radius:12px;">
-    <h1 style="margin:0 0 28px;text-align:center;color:#2563eb;font-size:28px;">
-      RetailFlow
-    </h1>
+    <div style="text-align:center;margin:0 0 24px;">
+      <img
+        src="https://retail-flow-saas.vercel.app/images/retailflow-logo.png"
+        alt="RetailFlow"
+        width="180"
+        style="display:block;width:180px;max-width:100%;height:auto;margin:0 auto;border:0;outline:none;text-decoration:none;"
+      />
+    </div>
 
     <h2 style="font-size:22px;margin-bottom:18px;">
       Welcome aboard!
