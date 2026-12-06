@@ -106,34 +106,56 @@ RetailFlow Team
   </div>
 
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
-    style="background-color:#f3f6fc;width:100%;">
+    style="width:100%;background-color:#f3f6fc;">
     <tr>
-      <td align="center" style="padding:40px 16px;">
+      <td align="center" style="padding:30px 14px;">
 
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
           style="max-width:560px;width:100%;">
 
+          <!-- Compact Brand Header -->
           <tr>
-            <td align="center" style="padding:0 0 22px;">
-              <img
-                src="https://retail-flow-saas.vercel.app/images/retailflow-logo.png"
-                alt="RetailFlow"
-                width="180"
-                style="display:block;width:180px;max-width:100%;height:auto;border:0;outline:none;text-decoration:none;"
-              />
+            <td align="center" style="padding:0 0 18px;">
+
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="center" valign="middle"
+                    style="width:76px;height:76px;background-color:#ffffff;border:1px solid #e5eaf2;border-radius:18px;">
+
+                    <img
+                      src="https://retail-flow-saas.vercel.app/images/retailflow-logo.png"
+                      alt="RetailFlow"
+                      width="62"
+                      height="62"
+                      style="display:block;width:62px;height:62px;margin:0 auto;border:0;outline:none;text-decoration:none;"
+                    />
+
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin:10px 0 0;font-size:20px;font-weight:bold;letter-spacing:-0.4px;color:#172554;">
+                RetailFlow
+              </p>
+
+              <p style="margin:4px 0 0;font-size:10px;font-weight:bold;letter-spacing:1.8px;color:#64748b;">
+                SMARTER RETAIL MANAGEMENT
+              </p>
+
             </td>
           </tr>
 
+          <!-- Email Content -->
           <tr>
             <td class="email-card"
-              style="background-color:#ffffff;border-radius:18px;padding:40px 36px;">
+              style="background-color:#ffffff;border-radius:18px;padding:34px 30px;">
 
               <p style="margin:0 0 12px;font-size:11px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;color:#2563eb;">
                 WELCOME TO RETAILFLOW
               </p>
 
               <h1 class="email-heading"
-                style="margin:0 0 18px;font-size:28px;line-height:1.3;font-weight:700;color:#101828;">
+                style="margin:0 0 18px;font-size:27px;line-height:1.3;font-weight:700;color:#101828;">
                 Welcome aboard!
               </h1>
 
@@ -174,7 +196,7 @@ RetailFlow Team
               </p>
 
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
-                style="margin-top:30px;">
+                style="margin-top:28px;">
                 <tr>
                   <td class="email-divider"
                     style="border-top:1px solid #e5e7eb;font-size:0;line-height:0;">
@@ -184,7 +206,7 @@ RetailFlow Team
               </table>
 
               <p class="email-text"
-                style="margin:22px 0 0;font-size:13px;line-height:1.7;color:#475569;">
+                style="margin:20px 0 0;font-size:13px;line-height:1.7;color:#475569;">
                 Regards,<br />
                 <strong>RetailFlow Team</strong>
               </p>
@@ -192,12 +214,14 @@ RetailFlow Team
             </td>
           </tr>
 
+          <!-- Footer -->
           <tr>
-            <td align="center" style="padding:24px 12px 0;">
+            <td align="center" style="padding:22px 12px 0;">
               <p class="email-footer"
                 style="margin:0;font-size:11px;line-height:1.7;color:#94a3b8;">
                 © RetailFlow. All rights reserved.
               </p>
+
               <p class="email-footer"
                 style="margin:5px 0 0;font-size:11px;color:#94a3b8;">
                 Smarter retail management.

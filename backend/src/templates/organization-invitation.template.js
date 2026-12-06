@@ -133,16 +133,37 @@ RetailFlow Team
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
           style="max-width:560px;width:100%;">
 
-          <tr>
-            <td align="center" style="padding:0 0 22px;">
-              <img
-                src="https://retail-flow-saas.vercel.app/images/retailflow-logo.png"
-                alt="RetailFlow"
-                width="180"
-                style="display:block;width:180px;max-width:100%;height:auto;border:0;outline:none;text-decoration:none;"
-              />
-            </td>
-          </tr>
+        <!-- Compact Brand Header -->
+<tr>
+  <td align="center" style="padding:0 0 18px;">
+
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+      <tr>
+        <td align="center" valign="middle"
+          style="width:76px;height:76px;background-color:#ffffff;border:1px solid #e5eaf2;border-radius:18px;">
+
+          <img
+            src="https://retail-flow-saas.vercel.app/images/retailflow-logo.png"
+            alt="RetailFlow"
+            width="62"
+            height="62"
+            style="display:block;width:62px;height:62px;margin:0 auto;border:0;outline:none;text-decoration:none;"
+          />
+
+        </td>
+      </tr>
+    </table>
+
+    <p style="margin:10px 0 0;font-size:20px;font-weight:bold;letter-spacing:-0.4px;color:#172554;">
+      RetailFlow
+    </p>
+
+    <p style="margin:4px 0 0;font-size:10px;font-weight:bold;letter-spacing:1.8px;color:#64748b;">
+      SMARTER RETAIL MANAGEMENT
+    </p>
+
+  </td>
+</tr>
 
           <tr>
             <td class="email-card"
