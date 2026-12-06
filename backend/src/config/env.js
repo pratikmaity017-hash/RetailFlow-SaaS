@@ -35,13 +35,17 @@ const FRONTEND_URL = (
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID?.trim();
 
-// Optional email configuration.
+// Email provider configuration.
 const EMAIL_HOST = process.env.EMAIL_HOST?.trim() || "";
 const EMAIL_PORT = Number(process.env.EMAIL_PORT || 465);
 const EMAIL_SECURE_RAW = process.env.EMAIL_SECURE;
 const EMAIL_USER = process.env.EMAIL_USER?.trim() || "";
 const EMAIL_APP_PASSWORD = process.env.EMAIL_APP_PASSWORD?.trim() || "";
 const EMAIL_FROM = process.env.EMAIL_FROM?.trim() || "";
+
+const BREVO_API_KEY = process.env.BREVO_API_KEY?.trim() || "";
+const BREVO_SENDER_EMAIL = process.env.BREVO_SENDER_EMAIL?.trim() || "";
+const BREVO_SENDER_NAME = process.env.BREVO_SENDER_NAME?.trim() || "RetailFlow";
 
 // Razorpay configuration
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID?.trim() || "";
@@ -114,6 +118,19 @@ if (emailSettingsProvided) {
   }
 }
 
+const brevoSettingsProvided = [BREVO_API_KEY, BREVO_SENDER_EMAIL].some(Boolean);
+
+if (brevoSettingsProvided) {
+  if (!BREVO_API_KEY || !BREVO_SENDER_EMAIL) {
+    throw new Error(
+      "BREVO_API_KEY and BREVO_SENDER_EMAIL must both be configured.",
+    );
+  }
+}
+
+const BREVO_CONFIGURED = brevoSettingsProvided;
+const EMAIL_CONFIGURED = BREVO_CONFIGURED || emailSettingsProvided;
+
 const EMAIL_SECURE =
   EMAIL_SECURE_RAW === undefined
     ? true
@@ -152,7 +169,13 @@ export const env = Object.freeze({
   EMAIL_USER,
   EMAIL_APP_PASSWORD,
   EMAIL_FROM,
-  EMAIL_CONFIGURED: emailSettingsProvided,
+
+  BREVO_API_KEY,
+  BREVO_SENDER_EMAIL,
+  BREVO_SENDER_NAME,
+
+  EMAIL_CONFIGURED,
+  BREVO_CONFIGURED,
 
   RAZORPAY_KEY_ID,
   RAZORPAY_KEY_SECRET,
