@@ -1,6 +1,11 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import { useAuth } from "../features/auth/useAuth";
+import {
+  HomePage,
+  PrivacyPolicyPage,
+  TermsPage,
+} from "../features/public/pages/PublicPages";
 
 import LoginPage from "../features/auth/pages/LoginPage";
 import RegisterPage from "../features/auth/pages/RegisterPage";
@@ -124,6 +129,11 @@ function AppRoutes() {
   return (
     <Routes>
       {/* Public Routes */}
+
+      <Route path="/" element={<HomePage />} />
+      <Route path="/privacy" element={<PrivacyPolicyPage />} />
+      <Route path="/terms" element={<TermsPage />} />
+
       <Route
         path="/login"
         element={
@@ -230,7 +240,6 @@ function AppRoutes() {
       </Route>
 
       {/* Default Routes */}
-      <Route path="/" element={<Navigate to="/dashboard" replace />} />
 
       <Route path="*" element={<PageNotFound />} />
     </Routes>
