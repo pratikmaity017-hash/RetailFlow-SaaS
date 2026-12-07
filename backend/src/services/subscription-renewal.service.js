@@ -13,6 +13,7 @@ import {
   startSubscriptionOperationLockHeartbeat,
   releaseSubscriptionOperationLock,
 } from "../utils/subscription-operation-lock.util.js";
+import { createLifecycleSafeBillingPayment } from "../utils/create-lifecycle-safe-billing-payment.util.js";
 
 function createServiceError(message, statusCode, code) {
   const error = new Error(message);
@@ -553,8 +554,9 @@ export async function createSubscriptionRenewal({
     let billingPayment;
 
     try {
-      [billingPayment] = await BillingPayment.create([
-        {
+      billingPayment = await createLifecycleSafeBillingPayment({
+        organizationId,
+        payment: {
           organization: organizationId,
           subscription: subscription._id,
           plan: checkoutPlan._id,
@@ -566,7 +568,7 @@ export async function createSubscriptionRenewal({
           orderCreationStatus: "creating",
           gateway: "razorpay",
         },
-      ]);
+      });
     } catch (error) {
       if (error.code === 11000 && error.keyPattern?.subscription === 1) {
         throw createServiceError(

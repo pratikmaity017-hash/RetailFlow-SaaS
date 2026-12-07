@@ -7,6 +7,7 @@ import {
   createRazorpayOrder,
   fetchRazorpayOrdersByReceipt,
 } from "./razorpay.service.js";
+import { createLifecycleSafeBillingPayment } from "../utils/create-lifecycle-safe-billing-payment.util.js";
 
 function createServiceError(message, statusCode, code) {
   const error = new Error(message);
@@ -269,17 +270,20 @@ export async function createSubscriptionCheckout({
   let billingPayment;
 
   try {
-    billingPayment = await BillingPayment.create({
-      organization: organizationId,
-      subscription: subscription._id,
-      plan: requestedPlan._id,
-      paymentType: "initial",
-      amountPaise: selectedPrice.amountPaise,
-      currency: selectedPrice.currency || "INR",
-      billingInterval,
-      status: "pending",
-      orderCreationStatus: "creating",
-      gateway: "razorpay",
+    billingPayment = await createLifecycleSafeBillingPayment({
+      organizationId,
+      payment: {
+        organization: organizationId,
+        subscription: subscription._id,
+        plan: requestedPlan._id,
+        paymentType: "initial",
+        amountPaise: selectedPrice.amountPaise,
+        currency: selectedPrice.currency || "INR",
+        billingInterval,
+        status: "pending",
+        orderCreationStatus: "creating",
+        gateway: "razorpay",
+      },
     });
   } catch (error) {
     if (error.code === 11000 && error.keyPattern?.subscription === 1) {

@@ -105,7 +105,7 @@ const organizationSchema = new mongoose.Schema(
         default: "12h",
       },
     },
-    
+
     ownerGuardVersion: {
       type: Number,
       default: 0,
@@ -116,6 +116,35 @@ const organizationSchema = new mongoose.Schema(
       type: String,
       enum: ["active", "suspended", "disabled"],
       default: "active",
+    },
+
+    lifecycle: {
+      state: {
+        type: String,
+        enum: [
+          "active",
+          "deactivated",
+          "deletion_pending",
+          "permanently_deleted",
+        ],
+        default: "active",
+      },
+      requestedAt: {
+        type: Date,
+        default: null,
+      },
+      scheduledFor: {
+        type: Date,
+        default: null,
+      },
+      deactivatedAt: {
+        type: Date,
+        default: null,
+      },
+      restoredAt: {
+        type: Date,
+        default: null,
+      },
     },
 
     createdBy: {
