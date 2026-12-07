@@ -7,6 +7,7 @@ import healthRoute from "./routes/health.route.js";
 import errorMiddleware from "./middlewares/error.middleware.js";
 import notFoundMiddleware from "./middlewares/not-found.middleware.js";
 import authRoutes from "./routes/auth.route.js";
+import lifecycleRoutes from "./routes/lifecycle.routes.js";
 import organizationRoutes from "./routes/organization.routes.js";
 import productRoutes from "./routes/product.routes.js";
 import productVariantRoutes from "./routes/product-variant.routes.js";
@@ -90,6 +91,7 @@ app.use(
 
 app.use(healthRoute);
 app.use("/api/auth", authRoutes);
+app.use("/api/lifecycle", lifecycleRoutes);
 app.use("/api/organizations", organizationRoutes);
 app.use("/api/business-categories", businessCategoryRoutes);
 app.use("/api/organizations/:organizationId/products", productRoutes);

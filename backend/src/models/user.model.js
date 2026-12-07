@@ -30,6 +30,35 @@ const userSchema = new mongoose.Schema(
       default: "active",
     },
 
+    lifecycle: {
+      state: {
+        type: String,
+        enum: [
+          "active",
+          "deactivated",
+          "deletion_pending",
+          "permanently_deleted",
+        ],
+        default: "active",
+      },
+      requestedAt: {
+        type: Date,
+        default: null,
+      },
+      scheduledFor: {
+        type: Date,
+        default: null,
+      },
+      deactivatedAt: {
+        type: Date,
+        default: null,
+      },
+      restoredAt: {
+        type: Date,
+        default: null,
+      },
+    },
+
     emailVerifiedAt: {
       type: Date,
       default: null,

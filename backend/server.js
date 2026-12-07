@@ -8,6 +8,8 @@ import {
   startPaymentReconciliationWorker,
   stopPaymentReconciliationWorker,
 } from "./src/workers/payment-reconciliation.worker.js";
+import { startLifecycleOutboxWorker } from "./src/workers/lifecycle-outbox.worker.js";
+import { startLifecycleDeletionWorker } from "./src/workers/lifecycle-deletion.worker.js";
 import { createServer } from "node:http";
 import { initializeSocketServer } from "./src/realtime/socket.js";
 
@@ -15,6 +17,8 @@ let server;
 let isShuttingDown = false;
 let stopWebhookRecoveryWorker;
 let stopPrepaidPlanActivationWorker;
+let stopLifecycleOutboxWorker;
+let stopLifecycleDeletionWorker;
 
 async function startServer() {
   try {
@@ -23,6 +27,8 @@ async function startServer() {
     stopWebhookRecoveryWorker = startWebhookRecoveryWorker();
     stopPrepaidPlanActivationWorker = startPrepaidPlanActivationWorker();
     startPaymentReconciliationWorker();
+    stopLifecycleOutboxWorker = startLifecycleOutboxWorker();
+    stopLifecycleDeletionWorker = startLifecycleDeletionWorker();
 
     const PORT = Number(process.env.PORT) || env.PORT || 3000;
 
@@ -57,6 +63,16 @@ const shutdown = async (signal) => {
     if (stopPrepaidPlanActivationWorker) {
       await stopPrepaidPlanActivationWorker();
       stopPrepaidPlanActivationWorker = null;
+    }
+
+    if (stopLifecycleOutboxWorker) {
+      await stopLifecycleOutboxWorker();
+      stopLifecycleOutboxWorker = null;
+    }
+
+    if (stopLifecycleDeletionWorker) {
+      await stopLifecycleDeletionWorker();
+      stopLifecycleDeletionWorker = null;
     }
 
     await stopPaymentReconciliationWorker();

@@ -55,6 +55,15 @@ const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET?.trim() || "";
 const RAZORPAY_WEBHOOK_SECRET =
   process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || "";
 
+const LIFECYCLE_ENCRYPTION_KEY =
+  process.env.LIFECYCLE_ENCRYPTION_KEY?.trim() || "";
+
+if (!/^[a-f0-9]{64}$/i.test(LIFECYCLE_ENCRYPTION_KEY)) {
+  throw new Error(
+    "LIFECYCLE_ENCRYPTION_KEY must be exactly 32 bytes (64 hexadecimal characters).",
+  );
+}
+
 const ADVANCED_SERVICE_API_KEY =
   process.env.ADVANCED_SERVICE_API_KEY?.trim() || "";
 
@@ -180,6 +189,8 @@ export const env = Object.freeze({
   RAZORPAY_KEY_ID,
   RAZORPAY_KEY_SECRET,
   RAZORPAY_WEBHOOK_SECRET,
+
+  LIFECYCLE_ENCRYPTION_KEY,
 
   ADVANCED_SERVICE_API_KEY,
 });

@@ -11,6 +11,7 @@ import {
   startSubscriptionOperationLockHeartbeat,
   releaseSubscriptionOperationLock,
 } from "../utils/subscription-operation-lock.util.js";
+import { createLifecycleSafeBillingPayment } from "../utils/create-lifecycle-safe-billing-payment.util.js";
 
 function buildPlanChangeCheckout({ billingPayment, razorpayOrder, plan }) {
   return {
@@ -244,8 +245,9 @@ export async function requestSubscriptionPlanChange({
     let billingPayment;
 
     try {
-      [billingPayment] = await BillingPayment.create([
-        {
+      billingPayment = await createLifecycleSafeBillingPayment({
+        organizationId,
+        payment: {
           organization: organizationId,
           subscription: subscription._id,
           plan: requestedPlan._id,
@@ -257,7 +259,7 @@ export async function requestSubscriptionPlanChange({
           orderCreationStatus: "creating",
           gateway: "razorpay",
         },
-      ]);
+      });
     } catch (error) {
       if (error.code === 11000) {
         throw createServiceError(

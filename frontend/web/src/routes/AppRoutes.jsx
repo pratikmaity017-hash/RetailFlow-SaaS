@@ -5,6 +5,7 @@ import { useAuth } from "../features/auth/useAuth";
 import LoginPage from "../features/auth/pages/LoginPage";
 import RegisterPage from "../features/auth/pages/RegisterPage";
 import VerifyEmailPage from "../features/auth/pages/VerifyEmailPage";
+import LifecycleRecoveryPage from "../features/lifecycle/pages/LifecycleRecoveryPage";
 
 import ProfilePage from "../features/profile/pages/ProfilePage";
 import NotificationsPage from "../features/profile/pages/NotificationsPage";
@@ -142,6 +143,15 @@ function AppRoutes() {
       />
 
       <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route
+        path="/account-recovery"
+        element={<LifecycleRecoveryPage resourceType="account" />}
+      />
+
+      <Route
+        path="/organization-recovery"
+        element={<LifecycleRecoveryPage resourceType="organization" />}
+      />
       {/* Public invitation entry; page handles authentication */}
       <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
 
