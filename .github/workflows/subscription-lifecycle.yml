@@ -36,3 +36,4 @@ jobs:
           JWT_EXPIRES_IN: ${{ secrets.JWT_EXPIRES_IN }}
           REFRESH_TOKEN_TTL_DAYS: ${{ secrets.REFRESH_TOKEN_TTL_DAYS }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          LIFECYCLE_ENCRYPTION_KEY: ${{ secrets.LIFECYCLE_ENCRYPTION_KEY }}
