@@ -13,6 +13,12 @@ import {
 } from "../services/email-verification.service.js";
 
 import {
+  requestPasswordReset,
+  verifyPasswordResetCode,
+  completePasswordReset,
+} from "../services/password-reset.service.js";
+
+import {
   setRefreshTokenCookie,
   clearRefreshTokenCookie,
   isWebClient,
@@ -191,6 +197,53 @@ export async function verifyEmailController(req, res, next) {
     return res.status(200).json({
       success: true,
       message: result.message,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function passwordResetRequestController(req, res, next) {
+  try {
+    const result = await requestPasswordReset({
+      email: req.body.email,
+    });
+
+    return res.status(200).json({
+      success: true,
+      ...result,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function passwordResetVerifyController(req, res, next) {
+  try {
+    const result = await verifyPasswordResetCode({
+      email: req.body.email,
+      code: req.body.code,
+    });
+
+    return res.status(200).json({
+      success: true,
+      ...result,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function passwordResetCompleteController(req, res, next) {
+  try {
+    const result = await completePasswordReset({
+      resetToken: req.body.resetToken,
+      newPassword: req.body.newPassword,
+    });
+
+    return res.status(200).json({
+      success: true,
+      ...result,
     });
   } catch (error) {
     next(error);

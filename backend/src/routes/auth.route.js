@@ -10,6 +10,9 @@ import {
   sendEmailVerificationController,
   verifyEmailController,
   googleLogin,
+  passwordResetRequestController,
+  passwordResetVerifyController,
+  passwordResetCompleteController,
 } from "../controllers/auth.controller.js";
 
 import { validate } from "../middlewares/validate.middleware.js";
@@ -21,6 +24,9 @@ import {
   sendEmailVerificationSchema,
   verifyEmailSchema,
   googleLoginSchema,
+  passwordResetRequestSchema,
+  passwordResetVerifySchema,
+  passwordResetCompleteSchema,
 } from "../validators/auth.validator.js";
 
 import { authenticate } from "../middlewares/authenticate.middleware.js";
@@ -60,6 +66,24 @@ const verificationSendRateLimit = createRateLimiter({
 const verificationVerifyRateLimit = createRateLimiter({
   name: "auth-verification-verify",
   limit: 10,
+  windowMs: 15 * 60 * 1000,
+});
+
+const passwordResetRequestLimiter = createRateLimiter({
+  name: "auth-password-reset-request",
+  limit: 5,
+  windowMs: 15 * 60 * 1000,
+});
+
+const passwordResetVerifyLimiter = createRateLimiter({
+  name: "auth-password-reset-verify",
+  limit: 10,
+  windowMs: 15 * 60 * 1000,
+});
+
+const passwordResetCompleteLimiter = createRateLimiter({
+  name: "auth-password-reset-complete",
+  limit: 5,
   windowMs: 15 * 60 * 1000,
 });
 
@@ -139,6 +163,27 @@ router.post(
   verificationVerifyRateLimit,
   validate(verifyEmailSchema),
   verifyEmailController,
+);
+
+router.post(
+  "/password-reset/request",
+  passwordResetRequestLimiter,
+  validate(passwordResetRequestSchema),
+  passwordResetRequestController,
+);
+
+router.post(
+  "/password-reset/verify",
+  passwordResetVerifyLimiter,
+  validate(passwordResetVerifySchema),
+  passwordResetVerifyController,
+);
+
+router.post(
+  "/password-reset/complete",
+  passwordResetCompleteLimiter,
+  validate(passwordResetCompleteSchema),
+  passwordResetCompleteController,
 );
 
 router.get("/me", authenticate, async (req, res, next) => {

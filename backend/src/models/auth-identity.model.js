@@ -66,6 +66,14 @@ const authIdentitySchema = new mongoose.Schema(
       min: 0,
       select: false,
     },
+
+    passwordResetRequestVersion: {
+      type: Number,
+      default: 0,
+      min: 0,
+      select: false,
+    },
+    
   },
   {
     timestamps: true,

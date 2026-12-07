@@ -77,3 +77,32 @@ export async function googleLogin(idToken) {
 
   return response.data;
 }
+
+// Request a password reset OTP by email.
+export async function requestPasswordReset(email) {
+  const response = await apiClient.post("/api/auth/password-reset/request", {
+    email,
+  });
+
+  return response.data;
+}
+
+// Verify the password reset OTP.
+export async function verifyPasswordReset(email, code) {
+  const response = await apiClient.post("/api/auth/password-reset/verify", {
+    email,
+    code,
+  });
+
+  return response.data;
+}
+
+// Complete password reset using the verified reset token.
+export async function completePasswordReset(resetToken, newPassword) {
+  const response = await apiClient.post("/api/auth/password-reset/complete", {
+    resetToken,
+    newPassword,
+  });
+
+  return response.data;
+}

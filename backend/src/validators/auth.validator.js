@@ -61,3 +61,23 @@ export const googleLoginSchema = z
       .max(8192, "Google ID token is too large"),
   })
   .strict();
+
+export const passwordResetRequestSchema = z
+  .object({
+    email: z.string().trim().email().max(254),
+  })
+  .strict();
+
+export const passwordResetVerifySchema = z
+  .object({
+    email: z.string().trim().email().max(254),
+    code: z.string().regex(/^\d{6}$/),
+  })
+  .strict();
+
+export const passwordResetCompleteSchema = z
+  .object({
+    resetToken: z.string().min(40).max(100),
+    newPassword: z.string().min(8).max(72),
+  })
+  .strict();
