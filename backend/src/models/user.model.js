@@ -30,6 +30,12 @@ const userSchema = new mongoose.Schema(
       default: "active",
     },
 
+    deletionGuardVersion: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
     lifecycle: {
       state: {
         type: String,
