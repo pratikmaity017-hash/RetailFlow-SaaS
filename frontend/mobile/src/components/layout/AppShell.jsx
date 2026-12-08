@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { Slot, usePathname } from "expo-router";
 
 import AppTabBar from "../navigation/AppTabBar";
+import ProfileMenuHeader from "./ProfileMenuHeader";
 import { useAppTheme } from "../../theme/ThemeProvider";
 
 const TAB_ROUTES = ["/dashboard", "/products", "/sales", "/inventory", "/more"];
@@ -28,6 +29,8 @@ export default function AppShell() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <ProfileMenuHeader />
+
       <View style={styles.content}>
         <Slot />
       </View>

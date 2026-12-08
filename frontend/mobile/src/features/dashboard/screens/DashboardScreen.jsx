@@ -70,7 +70,6 @@ export default function DashboardScreen() {
   const [productsError, setProductsError] = useState("");
 
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [loggingOut, setLoggingOut] = useState(false);
 
   // Load organizations and restore the previously selected organization.
   useEffect(() => {
@@ -376,24 +375,6 @@ export default function DashboardScreen() {
     setLoadAttempt((attempt) => attempt + 1);
   };
 
-  const handleLogout = () => {
-    Alert.alert("Logout", "Are you sure you want to log out?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Logout",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            setLoggingOut(true);
-            await logout();
-          } finally {
-            setLoggingOut(false);
-          }
-        },
-      },
-    ]);
-  };
-
   const selectedOrganization = organizations.find(
     (item) => item.organization.id === selectedOrganizationId,
   );
@@ -454,18 +435,6 @@ export default function DashboardScreen() {
                 <ActivityIndicator color="#FFFFFF" size="small" />
               ) : (
                 <Text style={styles.refreshButtonText}>↻</Text>
-              )}
-            </Pressable>
-
-            <Pressable
-              style={styles.logoutButton}
-              onPress={handleLogout}
-              disabled={loggingOut}
-            >
-              {loggingOut ? (
-                <ActivityIndicator color={colors.onPrimary || "#FFFFFF"} />
-              ) : (
-                <Text style={styles.logoutButtonText}>↗</Text>
               )}
             </Pressable>
           </View>
