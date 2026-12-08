@@ -572,5 +572,6 @@ export async function googleLoginUser({ idToken, userAgent, ipAddress }) {
       accessToken,
       refreshToken,
     },
+    isNewUser: createdNewUser,
   };
 }
