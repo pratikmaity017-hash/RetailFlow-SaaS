@@ -15,6 +15,7 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <StatusBar style="light" backgroundColor="#050B2E" />
+
       <Stack
         screenOptions={{
           headerShown: false,
@@ -28,7 +29,7 @@ export default function RootLayout() {
         <Stack.Screen name="login" />
         <Stack.Screen name="register" />
         <Stack.Screen name="verify-email" />
-        <Stack.Screen name="dashboard" />
+        <Stack.Screen name="(main)" />
       </Stack>
     </AuthProvider>
   );
