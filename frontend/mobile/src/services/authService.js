@@ -134,3 +134,27 @@ export async function verifyEmailRequest(token) {
     body: { token },
   });
 }
+
+// Request a password reset OTP by email.
+export async function requestPasswordReset(email) {
+  return request("/auth/password-reset/request", {
+    method: "POST",
+    body: { email },
+  });
+}
+
+// Verify the password reset OTP.
+export async function verifyPasswordReset(email, code) {
+  return request("/auth/password-reset/verify", {
+    method: "POST",
+    body: { email, code },
+  });
+}
+
+// Complete password reset using the verified reset token.
+export async function completePasswordReset(resetToken, newPassword) {
+  return request("/auth/password-reset/complete", {
+    method: "POST",
+    body: { resetToken, newPassword },
+  });
+}
