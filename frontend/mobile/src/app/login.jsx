@@ -14,6 +14,7 @@ import {
 import { Redirect, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
+import { useLocalSearchParams } from "expo-router";
 
 const COLORS = {
   background: "#050B2E",
@@ -31,7 +32,11 @@ const COLORS = {
 export default function LoginPage() {
   const { login, loginWithGoogle, status } = useAuth();
 
-  const [email, setEmail] = useState("");
+  const params = useLocalSearchParams();
+
+  const [email, setEmail] = useState(
+    typeof params.email === "string" ? params.email : "",
+  );
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -258,6 +263,19 @@ export default function LoginPage() {
                     </Text>
                   </View>
                 )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => router.push("/register")}
+                style={{ alignItems: "center", marginTop: 22 }}
+              >
+                <Text style={{ color: COLORS.muted, fontSize: 12 }}>
+                  Don't have an account?
+                  <Text style={{ color: COLORS.cyan, fontWeight: "800" }}>
+                    {" "}
+                    Create an account
+                  </Text>
+                </Text>
               </TouchableOpacity>
 
               <View style={styles.securityRow}>
