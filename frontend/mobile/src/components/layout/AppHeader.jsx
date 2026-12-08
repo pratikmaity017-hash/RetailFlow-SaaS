@@ -1,13 +1,24 @@
 import { StyleSheet, Text, View } from "react-native";
 import theme from "../../theme";
+import { useAppTheme } from "../../theme/ThemeProvider";
 
 export default function AppHeader({ title, subtitle, rightElement }) {
+  const { colors } = useAppTheme();
+
   return (
     <View style={styles.container}>
       <View style={styles.textContainer}>
-        <Text style={styles.title}>{title}</Text>
+        <Text
+          style={[styles.title, { color: colors.textPrimary || colors.text }]}
+        >
+          {title}
+        </Text>
 
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        {subtitle ? (
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+            {subtitle}
+          </Text>
+        ) : null}
       </View>
 
       {rightElement ? <View>{rightElement}</View> : null}
@@ -28,11 +39,9 @@ const styles = StyleSheet.create({
   title: {
     fontSize: theme.typography.sizes.xxl,
     fontWeight: theme.typography.weights.bold,
-    color: theme.colors.textPrimary,
   },
   subtitle: {
     fontSize: theme.typography.sizes.sm,
-    color: theme.colors.textSecondary,
     marginTop: theme.spacing.xs,
   },
 });

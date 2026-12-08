@@ -32,6 +32,7 @@ async function request(path, options = {}) {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...(options.clientType ? { "X-Client-Type": options.clientType } : {}),
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
       },
       ...(options.body !== undefined

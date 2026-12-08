@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native";
 
 import theme from "../../theme";
+import { useAppTheme } from "../../theme/ThemeProvider";
 
 export default function AppButton({
   title,
@@ -9,8 +10,14 @@ export default function AppButton({
   loading = false,
   disabled = false,
 }) {
+  const { colors } = useAppTheme();
+
   const isDisabled = disabled || loading;
   const isOutline = variant === "outline";
+
+  const buttonBackground = isOutline ? "transparent" : colors.primary;
+
+  const textColor = isOutline ? colors.primary : colors.onPrimary || "#FFFFFF";
 
   return (
     <Pressable
@@ -18,19 +25,18 @@ export default function AppButton({
       disabled={isDisabled}
       style={({ pressed }) => [
         styles.button,
-        isOutline ? styles.outline : styles.primary,
-        pressed && !isDisabled && styles.pressed,
-        isDisabled && styles.disabled,
+        {
+          backgroundColor: buttonBackground,
+          borderColor: colors.primary,
+          borderWidth: isOutline ? 1 : 0,
+          opacity: isDisabled ? 0.5 : pressed ? 0.82 : 1,
+        },
       ]}
     >
       {loading ? (
-        <ActivityIndicator
-          color={isOutline ? theme.colors.primary : theme.colors.white}
-        />
+        <ActivityIndicator color={textColor} />
       ) : (
-        <Text style={[styles.text, isOutline && styles.outlineText]}>
-          {title}
-        </Text>
+        <Text style={[styles.text, { color: textColor }]}>{title}</Text>
       )}
     </Pressable>
   );
@@ -44,32 +50,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-
-  primary: {
-    backgroundColor: theme.colors.primary,
-  },
-
-  outline: {
-    backgroundColor: "transparent",
-    borderWidth: 1,
-    borderColor: theme.colors.primary,
-  },
-
   text: {
-    color: theme.colors.white,
     fontSize: theme.typography.sizes.base,
     fontWeight: theme.typography.weights.semibold,
-  },
-
-  outlineText: {
-    color: theme.colors.primary,
-  },
-
-  pressed: {
-    opacity: 0.8,
-  },
-
-  disabled: {
-    opacity: 0.5,
   },
 });

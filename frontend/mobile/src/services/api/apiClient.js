@@ -1,4 +1,5 @@
-import { getSession } from "../authStorage";
+import { refreshRequest } from "../authService";
+import { getSession, saveSession } from "../authStorage";
 
 const configuredUrl = (process.env.EXPO_PUBLIC_API_URL || "")
   .trim()
@@ -10,27 +11,32 @@ const API_BASE_URL = configuredUrl
     : `${configuredUrl}/api`
   : "";
 
-export async function apiRequest(path, options = {}) {
-  if (!API_BASE_URL) {
-    throw new Error("API_BASE_URL is not configured.");
-  }
+let refreshPromise = null;
 
-  const cleanPath = String(path || "")
-    .replace(/^\/+/, "")
-    .replace(/^api\/+/i, "");
+function createApiError(data, status) {
+  const error = new Error(
+    data?.error?.message || data?.message || "Something went wrong.",
+  );
 
-  const url = `${API_BASE_URL}/${cleanPath}`;
+  error.status = status;
+  error.code = data?.error?.code || data?.code || "REQUEST_FAILED";
 
-  const session = await getSession();
-  const accessToken = session?.accessToken;
+  return error;
+}
 
+async function performRequest(url, options, accessToken) {
   const headers = {
     Accept: "application/json",
-    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     ...options.headers,
   };
 
-  if (options.body && !headers["Content-Type"]) {
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  } else {
+    delete headers.Authorization;
+  }
+
+  if (options.body !== undefined && !headers["Content-Type"]) {
     headers["Content-Type"] = "application/json";
   }
 
@@ -49,13 +55,81 @@ export async function apiRequest(path, options = {}) {
     response.status === 204 ? null : await response.json().catch(() => null);
 
   if (!response.ok) {
-    const error = new Error(data?.error?.message || "Something went wrong.");
-
-    error.status = response.status;
-    error.code = data?.error?.code || "REQUEST_FAILED";
-
-    throw error;
+    throw createApiError(data, response.status);
   }
 
   return data;
+}
+
+async function refreshSession() {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      const storedSession = await getSession();
+
+      if (!storedSession?.refreshToken) {
+        throw createApiError(
+          {
+            message: "Your session has expired. Please log in again.",
+            code: "REFRESH_TOKEN_MISSING",
+          },
+          401,
+        );
+      }
+
+      const tokens = await refreshRequest(storedSession.refreshToken);
+
+      if (!tokens?.accessToken || !tokens?.refreshToken) {
+        throw new Error("Unable to refresh your session.");
+      }
+
+      const updatedSession = {
+        ...storedSession,
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+      };
+
+      await saveSession(updatedSession);
+
+      return updatedSession;
+    })().finally(() => {
+      refreshPromise = null;
+    });
+  }
+
+  return refreshPromise;
+}
+
+export async function apiRequest(path, options = {}) {
+  if (!API_BASE_URL) {
+    throw new Error("API_BASE_URL is not configured.");
+  }
+
+  const cleanPath = String(path || "")
+    .replace(/^\/+/, "")
+    .replace(/^api\/+/i, "");
+
+  const url = `${API_BASE_URL}/${cleanPath}`;
+
+  const session = await getSession();
+
+  let responseData;
+
+  try {
+    responseData = await performRequest(url, options, session?.accessToken);
+  } catch (error) {
+    if (error.status !== 401 || !session?.refreshToken) {
+      throw error;
+    }
+
+    const refreshedSession = await refreshSession();
+
+    // Retry the original request only once.
+    responseData = await performRequest(
+      url,
+      options,
+      refreshedSession.accessToken,
+    );
+  }
+
+  return responseData;
 }

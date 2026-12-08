@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import theme from "../../theme";
+import { useAppTheme } from "../../theme/ThemeProvider";
 
 const tabs = [
   { label: "Home", route: "/dashboard", icon: "⌂" },
@@ -17,6 +17,9 @@ export default function AppTabBar() {
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
+  const { colors, isDark } = useAppTheme();
+
+  const styles = createStyles(colors, isDark);
 
   return (
     <View
@@ -34,7 +37,7 @@ export default function AppTabBar() {
             accessibilityLabel={tab.label}
             accessibilityState={{ selected: isActive }}
             onPress={() => router.replace(tab.route)}
-            style={styles.tab}
+            style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
           >
             <View
               style={[
@@ -57,48 +60,59 @@ export default function AppTabBar() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-around",
-    backgroundColor: theme.colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
-    paddingTop: 9,
-    paddingHorizontal: 5,
-  },
-  tab: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-  },
-  iconContainer: {
-    minWidth: 42,
-    height: 30,
-    borderRadius: theme.radius.full,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  activeIconContainer: {
-    backgroundColor: theme.colors.primarySoft,
-  },
-  icon: {
-    fontSize: 21,
-    color: theme.colors.textSecondary,
-    fontWeight: "600",
-  },
-  activeIcon: {
-    color: theme.colors.primary,
-  },
-  label: {
-    fontSize: 10,
-    color: theme.colors.textSecondary,
-    fontWeight: "500",
-  },
-  activeLabel: {
-    color: theme.colors.primary,
-    fontWeight: "700",
-  },
-});
+function createStyles(colors, isDark) {
+  return StyleSheet.create({
+    container: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-around",
+      backgroundColor: colors.glassSurface || colors.surface,
+      borderTopWidth: 1,
+      borderTopColor: colors.glassBorder || colors.border,
+      paddingTop: 9,
+      paddingHorizontal: 5,
+      shadowColor: colors.shadow || colors.primary,
+      shadowOffset: { width: 0, height: -5 },
+      shadowOpacity: isDark ? 0.18 : 0.05,
+      shadowRadius: 12,
+      elevation: 12,
+    },
+    tab: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 4,
+      minHeight: 48,
+    },
+    pressed: {
+      opacity: 0.65,
+    },
+    iconContainer: {
+      minWidth: 42,
+      height: 30,
+      borderRadius: 999,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    activeIconContainer: {
+      backgroundColor: colors.primarySoft || colors.surface,
+    },
+    icon: {
+      fontSize: 21,
+      color: colors.textSecondary,
+      fontWeight: "600",
+    },
+    activeIcon: {
+      color: colors.primary,
+    },
+    label: {
+      fontSize: 10,
+      color: colors.textSecondary,
+      fontWeight: "500",
+    },
+    activeLabel: {
+      color: colors.primary,
+      fontWeight: "800",
+    },
+  });
+}

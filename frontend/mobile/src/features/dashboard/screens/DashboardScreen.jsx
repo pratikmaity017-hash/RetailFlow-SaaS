@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -15,21 +15,28 @@ import AppCard from "../../../components/ui/AppCard";
 import AppButton from "../../../components/ui/AppButton";
 
 import { useAuth } from "../../../context/AuthContext";
+import { useAppTheme } from "../../../theme/ThemeProvider";
+
 import {
   getUserOrganizations,
   getOrganizationContext,
 } from "../../organization/organizationService";
+
 import {
   getSelectedOrganizationId,
   saveSelectedOrganizationId,
   clearSelectedOrganizationId,
 } from "../../organization/organizationStorage";
+
 import { getProducts } from "../../products/productService";
 
 import theme from "../../../theme";
 
 export default function DashboardScreen() {
   const { logout } = useAuth();
+  const { colors, isDark } = useAppTheme();
+
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
   const [organizations, setOrganizations] = useState([]);
   const [selectedOrganizationId, setSelectedOrganizationId] = useState("");
@@ -46,7 +53,6 @@ export default function DashboardScreen() {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [loggingOut, setLoggingOut] = useState(false);
 
-  // Load organizations belonging to the authenticated user.
   useEffect(() => {
     let isMounted = true;
 
@@ -104,7 +110,6 @@ export default function DashboardScreen() {
     };
   }, [loadAttempt]);
 
-  // Load the selected organization's verified context.
   useEffect(() => {
     if (!selectedOrganizationId) return;
 
@@ -136,7 +141,6 @@ export default function DashboardScreen() {
     };
   }, [selectedOrganizationId]);
 
-  // Load products belonging to the selected organization.
   useEffect(() => {
     if (!selectedOrganizationId) return;
 
@@ -177,6 +181,7 @@ export default function DashboardScreen() {
       console.warn("Unable to save selected organization:", error.message);
     }
   };
+
   const handleRetry = () => {
     setOrganizationError("");
     setIsOrganizationsLoading(true);
@@ -235,13 +240,12 @@ export default function DashboardScreen() {
 
         {isOrganizationsLoading ? (
           <AppCard style={styles.statusCard}>
-            <ActivityIndicator size="large" color={theme.colors.primary} />
+            <ActivityIndicator size="large" color={colors.primary} />
             <Text style={styles.statusText}>Loading your organizations...</Text>
           </AppCard>
         ) : organizationError ? (
           <AppCard style={styles.statusCard}>
             <Text style={styles.errorText}>{organizationError}</Text>
-
             <AppButton title="Try Again" onPress={handleRetry} />
           </AppCard>
         ) : organizations.length === 0 ? (
@@ -326,7 +330,7 @@ export default function DashboardScreen() {
                   <Text style={styles.errorText}>{contextError}</Text>
                 ) : (
                   <View style={styles.loadingRow}>
-                    <ActivityIndicator color={theme.colors.primary} />
+                    <ActivityIndicator color={colors.primary} />
                     <Text style={styles.statusText}>
                       Verifying organization access...
                     </Text>
@@ -348,7 +352,7 @@ export default function DashboardScreen() {
             </Text>
           ) : !isProductsReady ? (
             <View style={styles.loadingRow}>
-              <ActivityIndicator color={theme.colors.primary} />
+              <ActivityIndicator color={colors.primary} />
               <Text style={styles.overviewText}>
                 Loading product statistics...
               </Text>
@@ -394,130 +398,138 @@ export default function DashboardScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  content: {
-    padding: theme.spacing.xxl,
-    paddingTop: theme.spacing.xxxl,
-    paddingBottom: theme.spacing.xxxl,
-  },
+function createStyles(colors, isDark) {
+  const textPrimary = colors.textPrimary || colors.text;
 
-  sectionTitle: {
-    fontSize: theme.typography.sizes.lg,
-    fontWeight: theme.typography.weights.semibold,
-    color: theme.colors.textPrimary,
-    marginBottom: theme.spacing.md,
-    marginTop: theme.spacing.lg,
-  },
+  return StyleSheet.create({
+    content: {
+      padding: theme.spacing.xxl,
+      paddingTop: theme.spacing.xxxl,
+      paddingBottom: theme.spacing.xxxl,
+    },
 
-  statusCard: {
-    gap: theme.spacing.md,
-    alignItems: "center",
-  },
+    sectionTitle: {
+      fontSize: theme.typography.sizes.lg,
+      fontWeight: theme.typography.weights.semibold,
+      color: textPrimary,
+      marginBottom: theme.spacing.md,
+      marginTop: theme.spacing.lg,
+    },
 
-  statusText: {
-    fontSize: theme.typography.sizes.sm,
-    color: theme.colors.textSecondary,
-    textAlign: "center",
-  },
+    statusCard: {
+      gap: theme.spacing.md,
+      alignItems: "center",
+      backgroundColor: colors.surfaceSecondary || colors.surface,
+    },
 
-  errorText: {
-    fontSize: theme.typography.sizes.sm,
-    color: theme.colors.danger,
-    textAlign: "center",
-  },
+    statusText: {
+      fontSize: theme.typography.sizes.sm,
+      color: colors.textSecondary,
+      textAlign: "center",
+    },
 
-  helperText: {
-    fontSize: theme.typography.sizes.sm,
-    color: theme.colors.textSecondary,
-    marginBottom: theme.spacing.sm,
-  },
+    errorText: {
+      fontSize: theme.typography.sizes.sm,
+      color: colors.danger,
+      textAlign: "center",
+    },
 
-  organizationList: {
-    gap: theme.spacing.md,
-  },
+    helperText: {
+      fontSize: theme.typography.sizes.sm,
+      color: colors.textSecondary,
+      marginBottom: theme.spacing.sm,
+    },
 
-  organizationCard: {
-    gap: theme.spacing.sm,
-  },
+    organizationList: {
+      gap: theme.spacing.md,
+    },
 
-  selectedCard: {
-    borderColor: theme.colors.primary,
-    borderWidth: 2,
-  },
+    organizationCard: {
+      gap: theme.spacing.sm,
+    },
 
-  organizationName: {
-    fontSize: theme.typography.sizes.lg,
-    fontWeight: theme.typography.weights.bold,
-    color: theme.colors.textPrimary,
-  },
+    selectedCard: {
+      borderColor: colors.primary,
+      borderWidth: 2,
+      backgroundColor: colors.primarySoft || colors.surface,
+    },
 
-  roleText: {
-    fontSize: theme.typography.sizes.sm,
-    color: theme.colors.textSecondary,
-  },
+    organizationName: {
+      fontSize: theme.typography.sizes.lg,
+      fontWeight: theme.typography.weights.bold,
+      color: textPrimary,
+    },
 
-  selectedText: {
-    fontSize: theme.typography.sizes.xs,
-    fontWeight: theme.typography.weights.semibold,
-    color: theme.colors.primary,
-  },
+    roleText: {
+      fontSize: theme.typography.sizes.sm,
+      color: colors.textSecondary,
+    },
 
-  contextCard: {
-    marginTop: theme.spacing.md,
-    gap: theme.spacing.sm,
-  },
+    selectedText: {
+      fontSize: theme.typography.sizes.xs,
+      fontWeight: theme.typography.weights.semibold,
+      color: colors.primary,
+    },
 
-  contextTitle: {
-    fontSize: theme.typography.sizes.sm,
-    fontWeight: theme.typography.weights.semibold,
-    color: theme.colors.success,
-  },
+    contextCard: {
+      marginTop: theme.spacing.md,
+      gap: theme.spacing.sm,
+      borderColor: colors.accent || colors.border,
+    },
 
-  contextText: {
-    fontSize: theme.typography.sizes.base,
-    fontWeight: theme.typography.weights.semibold,
-    color: theme.colors.textPrimary,
-  },
+    contextTitle: {
+      fontSize: theme.typography.sizes.sm,
+      fontWeight: theme.typography.weights.semibold,
+      color: colors.success,
+    },
 
-  loadingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.spacing.md,
-  },
+    contextText: {
+      fontSize: theme.typography.sizes.base,
+      fontWeight: theme.typography.weights.semibold,
+      color: textPrimary,
+    },
 
-  overviewCard: {
-    gap: theme.spacing.md,
-  },
+    loadingRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.spacing.md,
+    },
 
-  overviewTitle: {
-    fontSize: theme.typography.sizes.base,
-    fontWeight: theme.typography.weights.semibold,
-    color: theme.colors.textPrimary,
-  },
+    overviewCard: {
+      gap: theme.spacing.md,
+    },
 
-  overviewText: {
-    fontSize: theme.typography.sizes.sm,
-    color: theme.colors.textSecondary,
-    lineHeight: 22,
-  },
-  statItem: {
-    paddingVertical: theme.spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
-  },
+    overviewTitle: {
+      fontSize: theme.typography.sizes.base,
+      fontWeight: theme.typography.weights.semibold,
+      color: textPrimary,
+    },
 
-  statLabel: {
-    fontSize: theme.typography.sizes.sm,
-    color: theme.colors.textSecondary,
-  },
+    overviewText: {
+      fontSize: theme.typography.sizes.sm,
+      color: colors.textSecondary,
+      lineHeight: 22,
+    },
 
-  statValue: {
-    fontSize: theme.typography.sizes.xl,
-    fontWeight: theme.typography.weights.bold,
-    color: theme.colors.textPrimary,
-  },
+    statItem: {
+      paddingVertical: theme.spacing.sm,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
 
-  logoutContainer: {
-    marginTop: theme.spacing.xxl,
-  },
-});
+    statLabel: {
+      fontSize: theme.typography.sizes.sm,
+      color: colors.textSecondary,
+    },
+
+    statValue: {
+      fontSize: theme.typography.sizes.xl,
+      fontWeight: theme.typography.weights.bold,
+      color: textPrimary,
+    },
+
+    logoutContainer: {
+      marginTop: theme.spacing.xxl,
+    },
+  });
+}

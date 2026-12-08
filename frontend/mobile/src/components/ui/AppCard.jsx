@@ -1,28 +1,42 @@
 import { StyleSheet, View } from "react-native";
-
 import theme from "../../theme";
+import { useAppTheme } from "../../theme/ThemeProvider";
 
 export default function AppCard({
   children,
   padding = theme.spacing.lg,
   style,
 }) {
-  return <View style={[styles.card, { padding }, style]}>{children}</View>;
+  const { colors, isDark } = useAppTheme();
+
+  return (
+    <View
+      style={[
+        styles.card,
+        {
+          padding,
+          backgroundColor: colors.glassSurface || colors.surface,
+          borderColor: colors.glassBorder || colors.border,
+          shadowColor: colors.shadow || colors.primary,
+          shadowOpacity: isDark ? 0.18 : 0.07,
+        },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: theme.colors.surface,
     borderRadius: theme.radius.lg,
     borderWidth: 1,
-    borderColor: theme.colors.border,
-    shadowColor: theme.colors.black,
     shadowOffset: {
       width: 0,
-      height: 2,
+      height: 5,
     },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
+    shadowRadius: 14,
+    elevation: 3,
   },
 });

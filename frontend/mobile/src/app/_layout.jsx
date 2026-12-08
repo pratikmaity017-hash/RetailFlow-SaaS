@@ -4,24 +4,26 @@ import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 
 import { AuthProvider } from "../context/AuthContext";
+import { ThemeProvider, useAppTheme } from "../theme/ThemeProvider";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-export default function RootLayout() {
-  useEffect(() => {
-    SplashScreen.hideAsync().catch(() => {});
-  }, []);
+function AppNavigator() {
+  const { colors, isDark } = useAppTheme();
 
   return (
-    <AuthProvider>
-      <StatusBar style="light" backgroundColor="#050B2E" />
+    <>
+      <StatusBar
+        style={isDark ? "light" : "dark"}
+        backgroundColor={colors.background}
+      />
 
       <Stack
         screenOptions={{
           headerShown: false,
           animation: "fade",
           contentStyle: {
-            backgroundColor: "#050B2E",
+            backgroundColor: colors.background,
           },
         }}
       >
@@ -31,6 +33,20 @@ export default function RootLayout() {
         <Stack.Screen name="verify-email" />
         <Stack.Screen name="(main)" />
       </Stack>
-    </AuthProvider>
+    </>
+  );
+}
+
+export default function RootLayout() {
+  useEffect(() => {
+    SplashScreen.hideAsync().catch(() => {});
+  }, []);
+
+  return (
+    <ThemeProvider>
+      <AuthProvider>
+        <AppNavigator />
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
