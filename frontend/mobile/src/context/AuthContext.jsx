@@ -111,7 +111,10 @@ export function AuthProvider({ children }) {
     setUser(data.user);
     setStatus("authenticated");
 
-    return data.user;
+    return {
+      ...data.user,
+      isNewUser: data.isNewUser === true,
+    };
   }, []);
 
   const loginWithGoogle = useCallback(async () => {
@@ -135,7 +138,10 @@ export function AuthProvider({ children }) {
     setUser(data.user);
     setStatus("authenticated");
 
-    return data.user;
+    return {
+      ...data.user,
+      isNewUser: data.isNewUser === true,
+    };
   }, []);
 
   const logout = useCallback(async () => {

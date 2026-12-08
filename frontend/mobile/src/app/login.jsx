@@ -58,6 +58,11 @@ export default function LoginPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (typeof params.message === "string" && params.message) {
+      setNotice(params.message);
+    }
+  }, [params.message]);
   const [resendRemaining, setResendRemaining] = useState(0);
 
   useEffect(() => {

@@ -1,7 +1,6 @@
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -12,11 +11,13 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import * as SecureStore from "expo-secure-store";
 
 import { registerRequest } from "../services/authService";
 import { useAuth } from "../context/AuthContext";
+import RegistrationSuccessModal from "../components/auth/RegistrationSuccessModal";
 
 const C = {
   background: "#050B2E",
@@ -67,6 +68,10 @@ function Field({
 }
 
 export default function RegisterPage() {
+  const params = useLocalSearchParams();
+
+  const invitationToken =
+    typeof params.invitationToken === "string" ? params.invitationToken : "";
   const { loginWithGoogle } = useAuth();
 
   const [name, setName] = useState("");
@@ -79,6 +84,20 @@ export default function RegisterPage() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  const [celebration, setCelebration] = useState(null);
+  const [afterCelebration, setAfterCelebration] = useState(null);
+
+  const handleCelebrationComplete = useCallback(() => {
+    const destination = afterCelebration;
+
+    setCelebration(null);
+    setAfterCelebration(null);
+
+    if (destination) {
+      router.replace(destination);
+    }
+  }, [afterCelebration]);
 
   async function handleRegister() {
     setError("");
@@ -101,13 +120,23 @@ export default function RegisterPage() {
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+
     if (password.length < 8) {
       setError("Password must contain at least 8 characters.");
       return;
     }
 
-    if (password.length > 72) {
-      setError("Password cannot exceed 72 characters.");
+    const passwordBytes = encodeURIComponent(password).replace(
+      /%[A-F\d]{2}/gi,
+      "U",
+    ).length;
+
+    if (passwordBytes > 72) {
+      setError("Password must not exceed 72 UTF-8 bytes.");
       return;
     }
 
@@ -125,20 +154,28 @@ export default function RegisterPage() {
         password,
       });
 
-      Alert.alert(
-        "Account created successfully",
-        "A verification email has been sent if email delivery is available. Please verify your email and sign in.",
-        [
-          {
-            text: "Continue to Sign In",
-            onPress: () =>
-              router.replace({
-                pathname: "/login",
-                params: { email: cleanEmail },
-              }),
-          },
-        ],
-      );
+      if (invitationToken) {
+        await SecureStore.setItemAsync(
+          "retailflow_pending_invitation_token",
+          invitationToken,
+        );
+      }
+
+      setAfterCelebration({
+        pathname: "/login",
+        params: {
+          email: cleanEmail,
+          message:
+            "Account created successfully. Please verify your email and sign in.",
+          ...(invitationToken ? { invitationToken } : {}),
+        },
+      });
+
+      setCelebration({
+        title: "Welcome to RetailFlow!",
+        message:
+          "Your account has been created successfully. Please verify your email to get started.",
+      });
     } catch (err) {
       if (err.code === "EMAIL_ALREADY_REGISTERED") {
         setError(
@@ -160,7 +197,17 @@ export default function RegisterPage() {
       const user = await loginWithGoogle();
 
       if (user) {
-        router.replace("/dashboard");
+        if (user.isNewUser === true) {
+          setAfterCelebration("/dashboard");
+
+          setCelebration({
+            title: "Welcome to RetailFlow!",
+            message:
+              "Your new account is ready. Let's build something great together!",
+          });
+        } else {
+          router.replace("/dashboard");
+        }
       }
     } catch (err) {
       if (err.code === "GOOGLE_ACCOUNT_LINK_REQUIRED") {
@@ -339,6 +386,12 @@ export default function RegisterPage() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      <RegistrationSuccessModal
+        visible={!!celebration}
+        title={celebration?.title}
+        message={celebration?.message}
+        onComplete={handleCelebrationComplete}
+      />
     </SafeAreaView>
   );
 }
