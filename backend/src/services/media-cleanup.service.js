@@ -5,6 +5,7 @@ import { deleteStoredObject } from "./r2-storage.service.js";
 
 const CLEANUP_BATCH_SIZE = 50;
 const LEASE_MS = 2 * 60 * 1000;
+const CLEANUP_HEARTBEAT_MS = 30 * 1000;
 const STAGING_RETENTION_MS = 10 * 60 * 1000;
 
 function retryDelay(attempts) {
@@ -18,8 +19,6 @@ async function claimAsset(filter) {
   const asset = await MediaAsset.findOneAndUpdate(
     {
       ...filter,
-
-      // Do not claim an asset while verification owns an active lease.
       $and: [
         {
           $or: [
@@ -52,10 +51,29 @@ async function claimAsset(filter) {
       sort: { updatedAt: 1 },
     },
   ).select(
-    "_id objectKey stagingObjectKey status cleanupAttempts verificationLeaseUntil",
+    "_id objectKey verificationObjectKeys stagingObjectKey status cleanupAttempts",
   );
 
   return asset ? { asset, token } : null;
+}
+
+async function renewCleanupLease(assetId, token) {
+  const now = new Date();
+
+  const result = await MediaAsset.updateOne(
+    {
+      _id: assetId,
+      cleanupLeaseToken: token,
+      cleanupLeaseUntil: { $gt: now },
+    },
+    {
+      $set: {
+        cleanupLeaseUntil: new Date(now.getTime() + LEASE_MS),
+      },
+    },
+  );
+
+  return result.modifiedCount === 1;
 }
 
 async function releaseAfterFailure(asset, token, error) {
@@ -81,19 +99,80 @@ async function releaseAfterFailure(asset, token, error) {
   );
 }
 
-async function cleanupDeletedAsset(asset, token) {
-  try {
-    if (asset.stagingObjectKey) {
-      await deleteStoredObject({
-        objectKey: asset.stagingObjectKey,
+/**
+ * Keep the cleanup lease alive while potentially slow B2
+ * version deletion is running.
+ */
+async function withCleanupHeartbeat(asset, token, operation) {
+  let leaseLost = false;
+  let heartbeatRunning = false;
+
+  const heartbeat = setInterval(async () => {
+    if (heartbeatRunning || leaseLost) return;
+
+    heartbeatRunning = true;
+
+    try {
+      const renewed = await renewCleanupLease(asset._id, token);
+
+      if (!renewed) {
+        leaseLost = true;
+      }
+    } catch (error) {
+      leaseLost = true;
+
+      console.error("Cleanup lease renewal failed:", {
+        mediaAssetId: String(asset._id),
+        message: error.message,
       });
+    } finally {
+      heartbeatRunning = false;
+    }
+  }, CLEANUP_HEARTBEAT_MS);
+
+  heartbeat.unref?.();
+
+  try {
+    const result = await operation(() => leaseLost);
+
+    if (leaseLost) {
+      throw new Error("Cleanup lease was lost during the operation.");
     }
 
-    if (asset.objectKey) {
-      await deleteStoredObject({
-        objectKey: asset.objectKey,
-      });
-    }
+    return result;
+  } finally {
+    clearInterval(heartbeat);
+  }
+}
+
+async function cleanupDeletedAsset(asset, token) {
+  try {
+    await withCleanupHeartbeat(asset, token, async (isLeaseLost) => {
+      const objectKeys = new Set([
+        asset.objectKey,
+        ...(asset.verificationObjectKeys || []),
+      ]);
+
+      for (const objectKey of objectKeys) {
+        if (!objectKey) continue;
+
+        if (isLeaseLost()) {
+          throw new Error("Cleanup lease was lost.");
+        }
+
+        await deleteStoredObject({ objectKey });
+      }
+
+      if (asset.stagingObjectKey) {
+        if (isLeaseLost()) {
+          throw new Error("Cleanup lease was lost.");
+        }
+
+        await deleteStoredObject({
+          objectKey: asset.stagingObjectKey,
+        });
+      }
+    });
 
     const result = await MediaAsset.deleteOne({
       _id: asset._id,
@@ -101,7 +180,26 @@ async function cleanupDeletedAsset(asset, token) {
       cleanupLeaseToken: token,
     });
 
-    return result.deletedCount === 1;
+    if (result.deletedCount === 1) {
+      return true;
+    }
+
+    // Do not leave a stale lease if the document still exists.
+    await MediaAsset.updateOne(
+      {
+        _id: asset._id,
+        status: "deleted",
+        cleanupLeaseToken: token,
+      },
+      {
+        $set: {
+          cleanupLeaseToken: null,
+          cleanupLeaseUntil: null,
+        },
+      },
+    );
+
+    return false;
   } catch (error) {
     console.error("Media asset cleanup failed:", {
       mediaAssetId: String(asset._id),
@@ -149,15 +247,13 @@ export async function cleanupExpiredPendingMediaAssets() {
     {
       status: "pending",
       expiresAt: { $lte: now },
-
-      // An active verification must finish before cleanup can retire it.
-      $or: [
-        { verificationLeaseUntil: null },
-        { verificationLeaseUntil: { $lte: now } },
-      ],
-
-      // Do not override an active cleanup lease.
       $and: [
+        {
+          $or: [
+            { verificationLeaseUntil: null },
+            { verificationLeaseUntil: { $lte: now } },
+          ],
+        },
         {
           $or: [
             { cleanupLeaseUntil: null },
@@ -182,8 +278,10 @@ export async function cleanupExpiredPendingMediaAssets() {
   };
 }
 
-// Remove staging uploads after the signed upload URL has expired.
-// Final attached objects are never modified by this operation.
+/**
+ * Remove expired staging uploads and abandoned verification attempts.
+ * The currently published objectKey is never deleted here.
+ */
 export async function cleanupOldStagingObjects() {
   let processed = 0;
   let cleaned = 0;
@@ -194,30 +292,60 @@ export async function cleanupOldStagingObjects() {
   for (let index = 0; index < CLEANUP_BATCH_SIZE; index += 1) {
     const claimed = await claimAsset({
       status: { $in: ["uploaded", "attached"] },
-      stagingObjectKey: { $ne: null },
-      createdAt: { $lte: cutoff },
+      $or: [
+        {
+          stagingObjectKey: { $ne: null },
+          createdAt: { $lte: cutoff },
+        },
+        {
+          verificationObjectKeys: { $exists: true, $ne: [] },
+        },
+      ],
     });
 
     if (!claimed) break;
 
     processed += 1;
 
+    const { asset, token } = claimed;
+
     try {
-      if (claimed.asset.stagingObjectKey) {
-        await deleteStoredObject({
-          objectKey: claimed.asset.stagingObjectKey,
-        });
-      }
+      await withCleanupHeartbeat(asset, token, async (isLeaseLost) => {
+        if (asset.stagingObjectKey) {
+          if (isLeaseLost()) {
+            throw new Error("Cleanup lease was lost.");
+          }
+
+          await deleteStoredObject({
+            objectKey: asset.stagingObjectKey,
+          });
+        }
+
+        const staleAttemptKeys = new Set(
+          (asset.verificationObjectKeys || []).filter(
+            (key) => key && key !== asset.objectKey,
+          ),
+        );
+
+        for (const objectKey of staleAttemptKeys) {
+          if (isLeaseLost()) {
+            throw new Error("Cleanup lease was lost.");
+          }
+
+          await deleteStoredObject({ objectKey });
+        }
+      });
 
       const result = await MediaAsset.updateOne(
         {
-          _id: claimed.asset._id,
+          _id: asset._id,
           status: { $in: ["uploaded", "attached"] },
-          cleanupLeaseToken: claimed.token,
+          cleanupLeaseToken: token,
         },
         {
           $set: {
             stagingObjectKey: null,
+            verificationObjectKeys: [],
             cleanupLeaseToken: null,
             cleanupLeaseUntil: null,
             cleanupAttempts: 0,
@@ -229,16 +357,18 @@ export async function cleanupOldStagingObjects() {
 
       if (result.modifiedCount === 1) {
         cleaned += 1;
+      } else {
+        failed += 1;
       }
     } catch (error) {
       failed += 1;
 
       console.error("Staging image cleanup failed:", {
-        mediaAssetId: String(claimed.asset._id),
+        mediaAssetId: String(asset._id),
         message: error.message,
       });
 
-      await releaseAfterFailure(claimed.asset, claimed.token, error);
+      await releaseAfterFailure(asset, token, error);
     }
   }
 

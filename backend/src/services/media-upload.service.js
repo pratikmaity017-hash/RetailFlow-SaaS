@@ -10,20 +10,22 @@ import {
   buildProductImageObjectKey,
   buildVariantImageObjectKey,
   createStagingObjectKey,
+  createVerificationObjectKey,
   createImageUploadUrl,
   processUploadedImage,
+  deleteStoredObject,
 } from "./r2-storage.service.js";
 
 const PENDING_UPLOAD_TTL_MINUTES = 10;
-
-// Verification lease is longer than the normal image-processing window.
-// Cleanup must respect this lease.
-const VERIFICATION_LEASE_MS = 15 * 60 * 1000;
+const VERIFICATION_LEASE_MS = 5 * 60 * 1000;
+const VERIFICATION_HEARTBEAT_MS = 60 * 1000;
 
 const CLEANUP_ELIGIBLE_UPLOAD_ERRORS = new Set([
   "INVALID_UPLOADED_IMAGE_SIZE",
   "IMAGE_SIGNATURE_MISMATCH",
   "IMAGE_DECODE_FAILED",
+  "IMAGE_FORMAT_MISMATCH",
+  "IMAGE_PROCESSING_FAILED",
   "INVALID_IMAGE_DIMENSIONS",
   "INVALID_PROCESSED_IMAGE_SIZE",
   "UNSUPPORTED_UPLOADED_IMAGE_TYPE",
@@ -54,6 +56,7 @@ async function createPendingMediaUpload({
       variant: variantId,
       purpose,
       objectKey,
+      verificationObjectKeys: [],
       stagingObjectKey,
       mimeType,
       sizeBytes,
@@ -191,15 +194,13 @@ async function claimPendingAsset({ organizationId, mediaAssetId, userId }) {
       uploadedBy: userId,
       status: "pending",
       expiresAt: { $gt: now },
-
-      // Another verification request must not own an active lease.
-      $or: [
-        { verificationLeaseUntil: null },
-        { verificationLeaseUntil: { $lte: now } },
-      ],
-
-      // Do not claim an asset currently owned by cleanup.
       $and: [
+        {
+          $or: [
+            { verificationLeaseUntil: null },
+            { verificationLeaseUntil: { $lte: now } },
+          ],
+        },
         {
           $or: [
             { cleanupLeaseUntil: null },
@@ -227,6 +228,29 @@ async function claimPendingAsset({ organizationId, mediaAssetId, userId }) {
     mediaAsset,
     verificationLeaseToken,
   };
+}
+
+async function renewVerificationLease({
+  mediaAssetId,
+  verificationLeaseToken,
+}) {
+  const now = new Date();
+
+  const result = await MediaAsset.updateOne(
+    {
+      _id: mediaAssetId,
+      status: "pending",
+      verificationLeaseToken,
+      verificationLeaseUntil: { $gt: now },
+    },
+    {
+      $set: {
+        verificationLeaseUntil: new Date(now.getTime() + VERIFICATION_LEASE_MS),
+      },
+    },
+  );
+
+  return result.modifiedCount === 1;
 }
 
 async function releaseVerificationLease({
@@ -270,6 +294,39 @@ async function markVerificationAssetDeleted({
   );
 }
 
+async function removeAttemptKeyFromTracking({
+  mediaAssetId,
+  attemptObjectKey,
+}) {
+  await MediaAsset.updateOne(
+    { _id: mediaAssetId },
+    {
+      $pull: {
+        verificationObjectKeys: attemptObjectKey,
+      },
+    },
+  );
+}
+
+async function deleteFailedAttemptObject({ mediaAssetId, attemptObjectKey }) {
+  try {
+    await deleteStoredObject({
+      objectKey: attemptObjectKey,
+    });
+
+    await removeAttemptKeyFromTracking({
+      mediaAssetId,
+      attemptObjectKey,
+    });
+  } catch (error) {
+    // Keep the key tracked. The cleanup worker can retry later.
+    console.error("Verification attempt object cleanup failed:", {
+      mediaAssetId: String(mediaAssetId),
+      message: error.message,
+    });
+  }
+}
+
 export async function verifyImageUpload({
   organizationId,
   mediaAssetId,
@@ -291,23 +348,80 @@ export async function verifyImageUpload({
 
   const { mediaAsset, verificationLeaseToken } = claimed;
 
+  const attemptObjectKey = createVerificationObjectKey({
+    objectKey: mediaAsset.objectKey,
+  });
+
+  // Track the attempt key before any storage write can happen.
+  const trackingResult = await MediaAsset.updateOne(
+    {
+      _id: mediaAsset._id,
+      status: "pending",
+      verificationLeaseToken,
+      verificationLeaseUntil: { $gt: new Date() },
+    },
+    {
+      $addToSet: {
+        verificationObjectKeys: attemptObjectKey,
+      },
+    },
+  );
+
+  if (trackingResult.modifiedCount !== 1) {
+    await releaseVerificationLease({
+      mediaAssetId: mediaAsset._id,
+      verificationLeaseToken,
+    });
+
+    throw createServiceError(
+      409,
+      "UPLOAD_VERIFICATION_CONFLICT",
+      "Image upload verification could not be started. Please try again.",
+    );
+  }
+
+  let leaseLost = false;
+
+  const heartbeat = setInterval(async () => {
+    try {
+      const renewed = await renewVerificationLease({
+        mediaAssetId: mediaAsset._id,
+        verificationLeaseToken,
+      });
+
+      if (!renewed) {
+        leaseLost = true;
+      }
+    } catch (error) {
+      leaseLost = true;
+
+      console.error("Verification lease renewal failed:", {
+        mediaAssetId: String(mediaAsset._id),
+        message: error.message,
+      });
+    }
+  }, VERIFICATION_HEARTBEAT_MS);
+
+  heartbeat.unref?.();
+
   let metadata;
 
   try {
     metadata = await processUploadedImage({
       stagingObjectKey: mediaAsset.stagingObjectKey,
-      finalObjectKey: mediaAsset.objectKey,
+      finalObjectKey: attemptObjectKey,
       expectedMimeType: mediaAsset.mimeType,
       expectedSizeBytes: mediaAsset.sizeBytes,
     });
   } catch (error) {
+    clearInterval(heartbeat);
+
     if (CLEANUP_ELIGIBLE_UPLOAD_ERRORS.has(error.code)) {
       await markVerificationAssetDeleted({
         mediaAssetId: mediaAsset._id,
         verificationLeaseToken,
       });
     } else {
-      // Transient storage/network errors should allow another attempt.
       await releaseVerificationLease({
         mediaAssetId: mediaAsset._id,
         verificationLeaseToken,
@@ -315,6 +429,21 @@ export async function verifyImageUpload({
     }
 
     throw error;
+  }
+
+  clearInterval(heartbeat);
+
+  if (leaseLost) {
+    await deleteFailedAttemptObject({
+      mediaAssetId: mediaAsset._id,
+      attemptObjectKey,
+    });
+
+    throw createServiceError(
+      409,
+      "UPLOAD_VERIFICATION_CONFLICT",
+      "Image verification lease expired. Please try again.",
+    );
   }
 
   const result = await MediaAsset.updateOne(
@@ -329,6 +458,7 @@ export async function verifyImageUpload({
     {
       $set: {
         status: "uploaded",
+        objectKey: attemptObjectKey,
         sizeBytes: metadata.sizeBytes,
         mimeType: metadata.mimeType,
         etag: metadata.etag,
@@ -338,11 +468,18 @@ export async function verifyImageUpload({
         verificationLeaseToken: null,
         verificationLeaseUntil: null,
       },
+      $pull: {
+        verificationObjectKeys: attemptObjectKey,
+      },
     },
   );
 
   if (result.modifiedCount !== 1) {
-    // Only the request holding this token may retire this pending asset.
+    await deleteFailedAttemptObject({
+      mediaAssetId: mediaAsset._id,
+      attemptObjectKey,
+    });
+
     await markVerificationAssetDeleted({
       mediaAssetId: mediaAsset._id,
       verificationLeaseToken,

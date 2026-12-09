@@ -46,6 +46,7 @@ function getS3Client() {
         accessKeyId: env.B2_ACCESS_KEY_ID,
         secretAccessKey: env.B2_SECRET_ACCESS_KEY,
       },
+      maxAttempts: 3,
     });
   }
 
@@ -149,8 +150,43 @@ export function buildVariantImageObjectKey({
 }
 
 /**
+ * Each verification attempt gets a unique final object key.
+ * This prevents an expired/stale request from overwriting
+ * the object produced by a newer verification attempt.
+ */
+export function createVerificationObjectKey({ objectKey }) {
+  if (
+    typeof objectKey !== "string" ||
+    !objectKey.startsWith("retailflow/organizations/")
+  ) {
+    throw createServiceError(
+      400,
+      "INVALID_OBJECT_KEY",
+      "Invalid final object key.",
+    );
+  }
+
+  const lastSlash = objectKey.lastIndexOf("/");
+  const directory = objectKey.slice(0, lastSlash + 1);
+  const filename = objectKey.slice(lastSlash + 1);
+  const extensionIndex = filename.lastIndexOf(".");
+
+  if (extensionIndex <= 0) {
+    throw createServiceError(
+      400,
+      "INVALID_OBJECT_KEY",
+      "Invalid final object key.",
+    );
+  }
+
+  const name = filename.slice(0, extensionIndex);
+  const extension = filename.slice(extensionIndex);
+
+  return `${directory}${name}-verify-${randomUUID()}${extension}`;
+}
+
+/**
  * Reads an S3 response stream with a strict memory limit.
- * Never buffers an unlimited uploaded object.
  */
 async function readStreamWithLimit(body, expectedSizeBytes) {
   const chunks = [];
@@ -242,7 +278,6 @@ export async function processUploadedImage({
   expectedSizeBytes,
 }) {
   const client = getS3Client();
-
   const expectedType = IMAGE_TYPES[expectedMimeType];
 
   if (!expectedType) {
@@ -325,7 +360,6 @@ export async function processUploadedImage({
 
   const input = await readStreamWithLimit(response.Body, expectedSizeBytes);
 
-  // Verify actual file signature.
   const detected = await fileTypeFromBuffer(input);
 
   if (
@@ -356,7 +390,6 @@ export async function processUploadedImage({
     );
   }
 
-  // Verify the actual decoded image format too.
   if (metadata.format !== expectedType.format) {
     throw createServiceError(
       400,
@@ -446,8 +479,11 @@ export async function processUploadedImage({
 }
 
 /**
- * Permanently removes every version and delete marker
- * belonging to an exact object key.
+ * Deletes every version and delete marker belonging to one exact key.
+ *
+ * Important: collect a complete listing before deleting. Then restart
+ * listing from the beginning. This avoids advancing pagination markers
+ * while the version list itself is changing.
  */
 export async function deleteStoredObject({ objectKey }) {
   if (!objectKey || typeof objectKey !== "string") {
@@ -456,24 +492,49 @@ export async function deleteStoredObject({ objectKey }) {
 
   const client = getS3Client();
 
-  let keyMarker;
-  let versionIdMarker;
+  for (let pass = 0; pass < 100; pass += 1) {
+    const entries = [];
+    let keyMarker;
+    let versionIdMarker;
 
-  do {
-    const page = await client.send(
-      new ListObjectVersionsCommand({
-        Bucket: env.B2_BUCKET_NAME,
-        Prefix: objectKey,
-        KeyMarker: keyMarker,
-        VersionIdMarker: versionIdMarker,
-        MaxKeys: 1000,
-      }),
-    );
+    do {
+      const page = await client.send(
+        new ListObjectVersionsCommand({
+          Bucket: env.B2_BUCKET_NAME,
+          Prefix: objectKey,
+          KeyMarker: keyMarker,
+          VersionIdMarker: versionIdMarker,
+          MaxKeys: 1000,
+        }),
+      );
 
-    const entries = [
-      ...(page.Versions || []),
-      ...(page.DeleteMarkers || []),
-    ].filter((entry) => entry.Key === objectKey && entry.VersionId);
+      entries.push(
+        ...(page.Versions || []).filter(
+          (entry) => entry.Key === objectKey && entry.VersionId,
+        ),
+        ...(page.DeleteMarkers || []).filter(
+          (entry) => entry.Key === objectKey && entry.VersionId,
+        ),
+      );
+
+      if (page.IsTruncated) {
+        if (!page.NextKeyMarker && !page.NextVersionIdMarker) {
+          throw new Error(
+            "B2 returned a truncated version listing without pagination markers.",
+          );
+        }
+
+        keyMarker = page.NextKeyMarker;
+        versionIdMarker = page.NextVersionIdMarker;
+      } else {
+        keyMarker = undefined;
+        versionIdMarker = undefined;
+      }
+    } while (keyMarker || versionIdMarker);
+
+    if (entries.length === 0) {
+      return true;
+    }
 
     for (const entry of entries) {
       await client.send(
@@ -484,21 +545,9 @@ export async function deleteStoredObject({ objectKey }) {
         }),
       );
     }
+  }
 
-    if (page.IsTruncated) {
-      if (!page.NextKeyMarker && !page.NextVersionIdMarker) {
-        throw new Error(
-          "B2 returned a truncated version listing without pagination markers.",
-        );
-      }
-
-      keyMarker = page.NextKeyMarker;
-      versionIdMarker = page.NextVersionIdMarker;
-    } else {
-      keyMarker = undefined;
-      versionIdMarker = undefined;
-    }
-  } while (keyMarker || versionIdMarker);
-
-  return true;
+  throw new Error(
+    `Could not completely delete all versions for object key: ${objectKey}`,
+  );
 }

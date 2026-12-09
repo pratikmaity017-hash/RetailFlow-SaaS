@@ -45,6 +45,13 @@ const mediaAssetSchema = new mongoose.Schema(
       trim: true,
     },
 
+    // Tracks abandoned verification-attempt objects.
+    // The currently published objectKey is not stored here.
+    verificationObjectKeys: {
+      type: [String],
+      default: [],
+    },
+
     stagingObjectKey: {
       type: String,
       default: null,
@@ -93,7 +100,7 @@ const mediaAssetSchema = new mongoose.Schema(
       default: null,
     },
 
-    // Verification lease: prevents concurrent image processing.
+    // Verification lease.
     verificationLeaseToken: {
       type: String,
       default: null,
@@ -104,7 +111,7 @@ const mediaAssetSchema = new mongoose.Schema(
       default: null,
     },
 
-    // Cleanup lease: prevents concurrent object deletion.
+    // Cleanup lease.
     cleanupLeaseToken: {
       type: String,
       default: null,
@@ -153,11 +160,16 @@ mediaAssetSchema.index({
   cleanupLeaseUntil: 1,
 });
 
-// Supports atomic verification claim and recovery after lease expiration.
 mediaAssetSchema.index({
   status: 1,
   verificationLeaseUntil: 1,
   expiresAt: 1,
+});
+
+mediaAssetSchema.index({
+  status: 1,
+  verificationObjectKeys: 1,
+  cleanupLeaseUntil: 1,
 });
 
 const MediaAsset = mongoose.model("MediaAsset", mediaAssetSchema);
