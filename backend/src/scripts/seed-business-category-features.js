@@ -5,8 +5,8 @@ import BusinessCategory from "../models/business-category.model.js";
 import Feature from "../models/feature.model.js";
 import BusinessCategoryFeature from "../models/business-category-feature.model.js";
 
-// Map only implemented core retail features for now.
-const coreFeatureCodes = [
+// Common Core Features available for all business categories.
+const commonCoreFeatureCodes = [
   "product_management",
   "inventory_management",
   "sales_management",
@@ -17,6 +17,40 @@ const coreFeatureCodes = [
   "returns_management",
 ];
 
+// Category-specific Core Features.
+// Advanced features are intentionally excluded.
+const categorySpecificFeatures = {
+  "grocery-supermarket": [
+    "batch_tracking",
+    "expiry_tracking",
+    "unit_of_measurement",
+    "weight_based_pricing",
+  ],
+
+  electronics: ["serial_number_tracking", "warranty_management"],
+
+  "mobile-accessories": ["serial_number_tracking", "warranty_management"],
+
+  "pharmacy-medical": ["batch_tracking", "expiry_tracking"],
+
+  "cosmetics-beauty": ["batch_tracking", "expiry_tracking"],
+
+  "hardware-construction": ["unit_of_measurement"],
+
+  "jewelry-accessories": ["weight_based_pricing"],
+
+  "home-kitchen": ["warranty_management"],
+
+  "automobile-parts": ["product_compatibility"],
+
+  "food-beverage": [
+    "batch_tracking",
+    "expiry_tracking",
+    "unit_of_measurement",
+    "weight_based_pricing",
+  ],
+};
+
 async function seedBusinessCategoryFeatures() {
   console.log("\nBusiness Category Feature Seed Started");
 
@@ -24,7 +58,6 @@ async function seedBusinessCategoryFeatures() {
 
   console.log("MongoDB connected.");
 
-  // Get all active business categories.
   const categories = await BusinessCategory.find({
     status: "active",
   }).select("_id name slug");
@@ -33,15 +66,24 @@ async function seedBusinessCategoryFeatures() {
     throw new Error("No active business categories found.");
   }
 
-  // Get all required active core features.
+  const allFeatureCodes = [
+    ...new Set([
+      ...commonCoreFeatureCodes,
+      ...Object.values(categorySpecificFeatures).flat(),
+    ]),
+  ];
+
   const features = await Feature.find({
-    code: { $in: coreFeatureCodes },
+    code: { $in: allFeatureCodes },
+    type: "core",
     status: "active",
   }).select("_id code");
 
-  const foundCodes = new Set(features.map((feature) => feature.code));
+  const featureMap = new Map(
+    features.map((feature) => [feature.code, feature._id]),
+  );
 
-  const missingCodes = coreFeatureCodes.filter((code) => !foundCodes.has(code));
+  const missingCodes = allFeatureCodes.filter((code) => !featureMap.has(code));
 
   if (missingCodes.length > 0) {
     throw new Error(
@@ -49,36 +91,50 @@ async function seedBusinessCategoryFeatures() {
     );
   }
 
-  // Create a mapping for every active category and core feature.
-  const operations = categories.flatMap((category) =>
-    features.map((feature) => ({
-      updateOne: {
-        filter: {
-          businessCategory: category._id,
-          feature: feature._id,
-        },
-        update: {
-          $set: {
-            status: "active",
-          },
-          $setOnInsert: {
+  const operations = [];
+
+  for (const category of categories) {
+    const categorySpecificCodes = categorySpecificFeatures[category.slug] ?? [];
+
+    const eligibleFeatureCodes = [
+      ...commonCoreFeatureCodes,
+      ...categorySpecificCodes,
+    ];
+
+    for (const featureCode of eligibleFeatureCodes) {
+      operations.push({
+        updateOne: {
+          filter: {
             businessCategory: category._id,
-            feature: feature._id,
+            feature: featureMap.get(featureCode),
           },
+          update: {
+            $set: {
+              status: "active",
+            },
+            $setOnInsert: {
+              businessCategory: category._id,
+              feature: featureMap.get(featureCode),
+            },
+          },
+          upsert: true,
         },
-        upsert: true,
-      },
-    })),
-  );
+      });
+    }
+  }
 
   const result = await BusinessCategoryFeature.bulkWrite(operations);
 
   console.log("\n---------- SEED RESULT ----------");
   console.log(`Active categories: ${categories.length}`);
-  console.log(`Core features: ${features.length}`);
+  console.log(`Common Core Features: ${commonCoreFeatureCodes.length}`);
+  console.log(
+    `Category-specific Core Features: ${allFeatureCodes.length - commonCoreFeatureCodes.length}`,
+  );
+  console.log(`Total Core Features: ${allFeatureCodes.length}`);
   console.log(`Total mappings checked: ${operations.length}`);
   console.log(`Inserted mappings: ${result.upsertedCount}`);
-  console.log(`Reactivated/updated mappings: ${result.modifiedCount}`);
+  console.log(`Updated mappings: ${result.modifiedCount}`);
 
   console.log("\nBusiness Category Feature Seed Completed.");
 }

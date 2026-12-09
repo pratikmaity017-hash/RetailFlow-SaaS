@@ -62,6 +62,57 @@ const features = [
     sortOrder: 8,
   },
 
+  // Category-specific Core Features
+  {
+    code: "batch_tracking",
+    name: "Batch Tracking",
+    description: "Track product batches and their quantities.",
+    type: "core",
+    sortOrder: 9,
+  },
+  {
+    code: "expiry_tracking",
+    name: "Expiry Tracking",
+    description: "Track product expiry dates and expiry status.",
+    type: "core",
+    sortOrder: 10,
+  },
+  {
+    code: "serial_number_tracking",
+    name: "Serial Number Tracking",
+    description: "Track unique serial numbers and IMEI identifiers.",
+    type: "core",
+    sortOrder: 11,
+  },
+  {
+    code: "warranty_management",
+    name: "Warranty Management",
+    description: "Track product warranty periods and coverage.",
+    type: "core",
+    sortOrder: 12,
+  },
+  {
+    code: "unit_of_measurement",
+    name: "Unit of Measurement",
+    description: "Manage product measurement units and quantities.",
+    type: "core",
+    sortOrder: 13,
+  },
+  {
+    code: "product_compatibility",
+    name: "Product Compatibility",
+    description: "Manage compatible products and vehicle part fitment.",
+    type: "core",
+    sortOrder: 14,
+  },
+  {
+    code: "weight_based_pricing",
+    name: "Weight-based Pricing",
+    description: "Calculate product prices using weight-based quantities.",
+    type: "core",
+    sortOrder: 15,
+  },
+
   // Advanced Retail Features
   {
     code: "advanced_analytics",
