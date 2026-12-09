@@ -6,6 +6,11 @@ import {
   deactivateProduct,
 } from "../services/product.service.js";
 
+import {
+  addMediaImageUrl,
+  addMediaImageUrls,
+} from "../utils/media-image.util.js";
+
 export async function createProductController(req, res, next) {
   try {
     const product = await createProduct({
@@ -14,11 +19,16 @@ export async function createProductController(req, res, next) {
       productData: req.body,
     });
 
+    const productWithImage = await addMediaImageUrl(
+      product,
+      req.organization.id,
+    );
+
     return res.status(201).json({
       success: true,
       message: "Product created successfully",
       data: {
-        product,
+        product: productWithImage,
       },
     });
   } catch (error) {
@@ -33,11 +43,16 @@ export async function getProductsController(req, res, next) {
       role: req.membership.role,
     });
 
+    const productsWithImages = await addMediaImageUrls(
+      products,
+      req.organization.id,
+    );
+
     return res.status(200).json({
       success: true,
       message: "Products retrieved successfully",
       data: {
-        products,
+        products: productsWithImages,
       },
     });
   } catch (error) {
@@ -52,10 +67,17 @@ export async function getProductByIdController(req, res, next) {
       productId: req.params.productId,
     });
 
+    const productWithImage = await addMediaImageUrl(
+      product,
+      req.organization.id,
+    );
+
     return res.status(200).json({
       success: true,
       message: "Product retrieved successfully",
-      data: { product },
+      data: {
+        product: productWithImage,
+      },
     });
   } catch (error) {
     return next(error);
@@ -71,10 +93,17 @@ export async function updateProductController(req, res, next) {
       productData: req.body,
     });
 
+    const productWithImage = await addMediaImageUrl(
+      product,
+      req.organization.id,
+    );
+
     return res.status(200).json({
       success: true,
       message: "Product updated successfully",
-      data: { product },
+      data: {
+        product: productWithImage,
+      },
     });
   } catch (error) {
     return next(error);
@@ -89,10 +118,17 @@ export async function deactivateProductController(req, res, next) {
       userId: req.auth.userId,
     });
 
+    const productWithImage = await addMediaImageUrl(
+      product,
+      req.organization.id,
+    );
+
     return res.status(200).json({
       success: true,
       message: "Product deactivated successfully",
-      data: { product },
+      data: {
+        product: productWithImage,
+      },
     });
   } catch (error) {
     return next(error);

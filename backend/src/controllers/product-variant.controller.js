@@ -6,6 +6,11 @@ import {
   deactivateProductVariant,
 } from "../services/product-variant.service.js";
 
+import {
+  addMediaImageUrl,
+  addMediaImageUrls,
+} from "../utils/media-image.util.js";
+
 export async function createProductVariantController(req, res, next) {
   try {
     const variant = await createProductVariant({
@@ -17,10 +22,17 @@ export async function createProductVariantController(req, res, next) {
       },
     });
 
+    const variantWithImage = await addMediaImageUrl(
+      variant,
+      req.organization.id,
+    );
+
     return res.status(201).json({
       success: true,
       message: "Product variant created successfully",
-      data: { variant },
+      data: {
+        variant: variantWithImage,
+      },
     });
   } catch (error) {
     return next(error);
@@ -34,10 +46,17 @@ export async function getProductVariantsController(req, res, next) {
       productId: req.params.productId,
     });
 
+    const variantsWithImages = await addMediaImageUrls(
+      variants,
+      req.organization.id,
+    );
+
     return res.status(200).json({
       success: true,
       message: "Product variants retrieved successfully",
-      data: { variants },
+      data: {
+        variants: variantsWithImages,
+      },
     });
   } catch (error) {
     return next(error);
@@ -52,10 +71,17 @@ export async function getProductVariantByIdController(req, res, next) {
       variantId: req.params.variantId,
     });
 
+    const variantWithImage = await addMediaImageUrl(
+      variant,
+      req.organization.id,
+    );
+
     return res.status(200).json({
       success: true,
       message: "Product variant retrieved successfully",
-      data: { variant },
+      data: {
+        variant: variantWithImage,
+      },
     });
   } catch (error) {
     return next(error);
@@ -72,10 +98,17 @@ export async function updateProductVariantController(req, res, next) {
       variantData: req.body,
     });
 
+    const variantWithImage = await addMediaImageUrl(
+      variant,
+      req.organization.id,
+    );
+
     return res.status(200).json({
       success: true,
       message: "Product variant updated successfully",
-      data: { variant },
+      data: {
+        variant: variantWithImage,
+      },
     });
   } catch (error) {
     return next(error);
@@ -91,10 +124,17 @@ export async function deactivateProductVariantController(req, res, next) {
       userId: req.auth.userId,
     });
 
+    const variantWithImage = await addMediaImageUrl(
+      variant,
+      req.organization.id,
+    );
+
     return res.status(200).json({
       success: true,
       message: "Product variant deactivated successfully",
-      data: { variant },
+      data: {
+        variant: variantWithImage,
+      },
     });
   } catch (error) {
     return next(error);

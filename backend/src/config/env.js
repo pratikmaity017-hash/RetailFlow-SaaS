@@ -97,6 +97,19 @@ if (
 
 const B2_CONFIGURED = b2SettingsProvided;
 
+const IMAGEKIT_URL_ENDPOINT = (process.env.IMAGEKIT_URL_ENDPOINT || "")
+  .trim()
+  .replace(/\/+$/, "");
+
+if (
+  IMAGEKIT_URL_ENDPOINT &&
+  !/^https:\/\/ik\.imagekit\.io\/[A-Za-z0-9_-]+$/.test(IMAGEKIT_URL_ENDPOINT)
+) {
+  throw new Error(
+    "IMAGEKIT_URL_ENDPOINT must be a valid ImageKit URL endpoint.",
+  );
+}
+
 if (!allowedEnvironments.includes(NODE_ENV)) {
   throw new Error(
     `Invalid NODE_ENV: ${NODE_ENV}. Must be development, test, or production.`,
@@ -230,4 +243,6 @@ export const env = Object.freeze({
   B2_ACCESS_KEY_ID,
   B2_SECRET_ACCESS_KEY,
   B2_CONFIGURED,
+
+  IMAGEKIT_URL_ENDPOINT,
 });

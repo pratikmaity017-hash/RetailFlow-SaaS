@@ -1,19 +1,89 @@
 import mongoose from "mongoose";
+import { randomUUID } from "node:crypto";
+
 import Product from "../models/product.model.js";
 import ProductVariant from "../models/product-variant.model.js";
 import MediaAsset from "../models/media-asset.model.js";
-
 import { createServiceError } from "../utils/service-error.util.js";
 
 import {
   buildProductImageObjectKey,
   buildVariantImageObjectKey,
+  createStagingObjectKey,
   createImageUploadUrl,
-  getUploadedObjectMetadata,
-  deleteStoredObject,
+  processUploadedImage,
 } from "./r2-storage.service.js";
 
 const PENDING_UPLOAD_TTL_MINUTES = 10;
+
+// Verification lease is longer than the normal image-processing window.
+// Cleanup must respect this lease.
+const VERIFICATION_LEASE_MS = 15 * 60 * 1000;
+
+const CLEANUP_ELIGIBLE_UPLOAD_ERRORS = new Set([
+  "INVALID_UPLOADED_IMAGE_SIZE",
+  "IMAGE_SIGNATURE_MISMATCH",
+  "IMAGE_DECODE_FAILED",
+  "INVALID_IMAGE_DIMENSIONS",
+  "INVALID_PROCESSED_IMAGE_SIZE",
+  "UNSUPPORTED_UPLOADED_IMAGE_TYPE",
+  "UPLOADED_FILE_NOT_FOUND",
+]);
+
+async function createPendingMediaUpload({
+  organizationId,
+  userId,
+  productId,
+  variantId,
+  purpose,
+  objectKey,
+  mimeType,
+  sizeBytes,
+}) {
+  const stagingObjectKey = createStagingObjectKey({ organizationId });
+
+  const expiresAt = new Date(
+    Date.now() + PENDING_UPLOAD_TTL_MINUTES * 60 * 1000,
+  );
+
+  const [mediaAsset] = await MediaAsset.create([
+    {
+      organization: organizationId,
+      uploadedBy: userId,
+      product: productId,
+      variant: variantId,
+      purpose,
+      objectKey,
+      stagingObjectKey,
+      mimeType,
+      sizeBytes,
+      status: "pending",
+      expiresAt,
+    },
+  ]);
+
+  try {
+    const upload = await createImageUploadUrl({
+      objectKey: stagingObjectKey,
+      mimeType,
+      sizeBytes,
+    });
+
+    return {
+      mediaAssetId: mediaAsset._id,
+      uploadUrl: upload.uploadUrl,
+      expiresIn: upload.expiresIn,
+      requiredHeaders: upload.requiredHeaders,
+    };
+  } catch (error) {
+    await MediaAsset.deleteOne({
+      _id: mediaAsset._id,
+      status: "pending",
+    });
+
+    throw error;
+  }
+}
 
 export async function initializeProductImageUpload({
   organizationId,
@@ -110,169 +180,137 @@ export async function initializeVariantImageUpload({
   });
 }
 
-async function createPendingMediaUpload({
-  organizationId,
-  userId,
-  productId,
-  variantId,
-  purpose,
-  objectKey,
-  mimeType,
-  sizeBytes,
-}) {
-  const expiresAt = new Date(
-    Date.now() + PENDING_UPLOAD_TTL_MINUTES * 60 * 1000,
-  );
+async function claimPendingAsset({ organizationId, mediaAssetId, userId }) {
+  const now = new Date();
+  const verificationLeaseToken = randomUUID();
 
-  const [mediaAsset] = await MediaAsset.create([
+  const mediaAsset = await MediaAsset.findOneAndUpdate(
     {
+      _id: mediaAssetId,
       organization: organizationId,
       uploadedBy: userId,
-      product: productId,
-      variant: variantId,
-      purpose,
-      objectKey,
-      mimeType,
-      sizeBytes,
       status: "pending",
-      expiresAt,
-    },
-  ]);
+      expiresAt: { $gt: now },
 
-  try {
-    const upload = await createImageUploadUrl({
-      objectKey,
-      mimeType,
-      sizeBytes,
-    });
+      // Another verification request must not own an active lease.
+      $or: [
+        { verificationLeaseUntil: null },
+        { verificationLeaseUntil: { $lte: now } },
+      ],
 
-    return {
-      mediaAssetId: mediaAsset._id,
-      uploadUrl: upload.uploadUrl,
-      objectKey: upload.objectKey,
-      expiresIn: upload.expiresIn,
-      requiredHeaders: upload.requiredHeaders,
-    };
-  } catch (error) {
-    await MediaAsset.deleteOne({
-      _id: mediaAsset._id,
-      status: "pending",
-    });
-
-    throw error;
-  }
-}
-
-async function cleanupFailedImageUpload({
-  mediaAsset,
-  organizationId,
-  userId,
-}) {
-  let claimedAsset;
-
-  try {
-    claimedAsset = await MediaAsset.findOneAndUpdate(
-      {
-        _id: mediaAsset._id,
-        organization: organizationId,
-        uploadedBy: userId,
-        status: "pending",
-      },
-      {
-        $set: {
-          status: "deleted",
-          expiresAt: null,
+      // Do not claim an asset currently owned by cleanup.
+      $and: [
+        {
+          $or: [
+            { cleanupLeaseUntil: null },
+            { cleanupLeaseUntil: { $lte: now } },
+          ],
         },
+      ],
+    },
+    {
+      $set: {
+        verificationLeaseToken,
+        verificationLeaseUntil: new Date(now.getTime() + VERIFICATION_LEASE_MS),
       },
-      {
-        new: true,
-      },
-    )
-      .select("_id objectKey")
-      .lean();
-  } catch (error) {
-    console.error("Failed to claim invalid MediaAsset for cleanup:", {
-      mediaAssetId: String(mediaAsset._id),
-      message: error.message,
-    });
+    },
+    {
+      returnDocument: "after",
+    },
+  );
 
-    return;
+  if (!mediaAsset) {
+    return null;
   }
 
-  if (!claimedAsset) {
-    return;
-  }
-
-  try {
-    await deleteStoredObject({
-      objectKey: claimedAsset.objectKey,
-    });
-
-    await MediaAsset.deleteOne({
-      _id: claimedAsset._id,
-      status: "deleted",
-    });
-  } catch (error) {
-    console.error("Failed to clean up invalid uploaded image:", {
-      mediaAssetId: String(claimedAsset._id),
-      message: error.message,
-    });
-  }
+  return {
+    mediaAsset,
+    verificationLeaseToken,
+  };
 }
 
-const CLEANUP_ELIGIBLE_UPLOAD_ERRORS = new Set([
-  "INVALID_UPLOADED_IMAGE_SIZE",
-  "UNSUPPORTED_UPLOADED_IMAGE_TYPE",
-  "IMAGE_SIGNATURE_UNAVAILABLE",
-  "IMAGE_SIGNATURE_MISMATCH",
-  "UPLOADED_IMAGE_METADATA_MISMATCH",
-  "UPLOADED_FILE_NOT_FOUND",
-]);
+async function releaseVerificationLease({
+  mediaAssetId,
+  verificationLeaseToken,
+}) {
+  await MediaAsset.updateOne(
+    {
+      _id: mediaAssetId,
+      status: "pending",
+      verificationLeaseToken,
+    },
+    {
+      $set: {
+        verificationLeaseToken: null,
+        verificationLeaseUntil: null,
+      },
+    },
+  );
+}
+
+async function markVerificationAssetDeleted({
+  mediaAssetId,
+  verificationLeaseToken,
+}) {
+  return MediaAsset.updateOne(
+    {
+      _id: mediaAssetId,
+      status: "pending",
+      verificationLeaseToken,
+    },
+    {
+      $set: {
+        status: "deleted",
+        expiresAt: null,
+        verificationLeaseToken: null,
+        verificationLeaseUntil: null,
+        cleanupNextAttemptAt: new Date(),
+      },
+    },
+  );
+}
 
 export async function verifyImageUpload({
   organizationId,
   mediaAssetId,
   userId,
 }) {
-  const mediaAsset = await MediaAsset.findOne({
-    _id: mediaAssetId,
-    organization: organizationId,
-    uploadedBy: userId,
-    status: "pending",
-    expiresAt: { $gt: new Date() },
+  const claimed = await claimPendingAsset({
+    organizationId,
+    mediaAssetId,
+    userId,
   });
 
-  if (!mediaAsset) {
+  if (!claimed) {
     throw createServiceError(
       404,
       "PENDING_UPLOAD_NOT_FOUND",
-      "Valid pending image upload was not found.",
+      "Valid pending image upload was not found or is already being verified.",
     );
   }
+
+  const { mediaAsset, verificationLeaseToken } = claimed;
 
   let metadata;
 
   try {
-    metadata = await getUploadedObjectMetadata({
-      objectKey: mediaAsset.objectKey,
+    metadata = await processUploadedImage({
+      stagingObjectKey: mediaAsset.stagingObjectKey,
+      finalObjectKey: mediaAsset.objectKey,
+      expectedMimeType: mediaAsset.mimeType,
+      expectedSizeBytes: mediaAsset.sizeBytes,
     });
-
-    if (
-      metadata.sizeBytes !== mediaAsset.sizeBytes ||
-      metadata.mimeType !== mediaAsset.mimeType
-    ) {
-      throw createServiceError(
-        400,
-        "UPLOADED_IMAGE_METADATA_MISMATCH",
-        "Uploaded image metadata does not match the expected file.",
-      );
-    }
   } catch (error) {
     if (CLEANUP_ELIGIBLE_UPLOAD_ERRORS.has(error.code)) {
-      await cleanupFailedImageUpload({
-        mediaAsset,
-        organizationId,
-        userId,
+      await markVerificationAssetDeleted({
+        mediaAssetId: mediaAsset._id,
+        verificationLeaseToken,
+      });
+    } else {
+      // Transient storage/network errors should allow another attempt.
+      await releaseVerificationLease({
+        mediaAssetId: mediaAsset._id,
+        verificationLeaseToken,
       });
     }
 
@@ -285,17 +323,31 @@ export async function verifyImageUpload({
       organization: organizationId,
       uploadedBy: userId,
       status: "pending",
-      expiresAt: { $gt: new Date() },
+      verificationLeaseToken,
+      verificationLeaseUntil: { $gt: new Date() },
     },
     {
       $set: {
         status: "uploaded",
+        sizeBytes: metadata.sizeBytes,
+        mimeType: metadata.mimeType,
         etag: metadata.etag,
+        width: metadata.width,
+        height: metadata.height,
+        expiresAt: null,
+        verificationLeaseToken: null,
+        verificationLeaseUntil: null,
       },
     },
   );
 
   if (result.modifiedCount !== 1) {
+    // Only the request holding this token may retire this pending asset.
+    await markVerificationAssetDeleted({
+      mediaAssetId: mediaAsset._id,
+      verificationLeaseToken,
+    });
+
     throw createServiceError(
       409,
       "UPLOAD_VERIFICATION_CONFLICT",
@@ -308,26 +360,162 @@ export async function verifyImageUpload({
     status: "uploaded",
     sizeBytes: metadata.sizeBytes,
     mimeType: metadata.mimeType,
+    width: metadata.width,
+    height: metadata.height,
   };
 }
 
-async function deleteOldMediaAsset(mediaAsset) {
-  if (!mediaAsset) return;
+async function attachImageTransaction({
+  organizationId,
+  productId,
+  variantId = null,
+  mediaAssetId,
+}) {
+  const session = await mongoose.startSession();
+  let attachedId = null;
 
   try {
-    await deleteStoredObject({
-      objectKey: mediaAsset.objectKey,
+    await session.withTransaction(async () => {
+      attachedId = null;
+
+      const product = await Product.findOne({
+        _id: productId,
+        organization: organizationId,
+      }).session(session);
+
+      if (!product) {
+        throw createServiceError(
+          404,
+          "PRODUCT_NOT_FOUND",
+          "Product not found.",
+        );
+      }
+
+      let target;
+      let purpose;
+      let previousImageId;
+
+      if (variantId) {
+        target = await ProductVariant.findOne({
+          _id: variantId,
+          product: product._id,
+          organization: organizationId,
+        }).session(session);
+
+        if (!target) {
+          throw createServiceError(
+            404,
+            "VARIANT_NOT_FOUND",
+            "Product variant not found.",
+          );
+        }
+
+        purpose = "variant_image";
+      } else {
+        target = product;
+        purpose = "product_image";
+      }
+
+      previousImageId = target.image || null;
+
+      const newAsset = await MediaAsset.findOne({
+        _id: mediaAssetId,
+        organization: organizationId,
+        product: product._id,
+        variant: variantId || null,
+        purpose,
+        status: "uploaded",
+      }).session(session);
+
+      if (!newAsset) {
+        throw createServiceError(
+          404,
+          "UPLOADED_IMAGE_NOT_FOUND",
+          "Valid uploaded image was not found.",
+        );
+      }
+
+      let oldAsset = null;
+
+      if (previousImageId) {
+        oldAsset = await MediaAsset.findOne({
+          _id: previousImageId,
+          organization: organizationId,
+          product: product._id,
+          variant: variantId || null,
+          purpose,
+          status: "attached",
+        }).session(session);
+
+        if (!oldAsset) {
+          throw createServiceError(
+            409,
+            "EXISTING_IMAGE_REFERENCE_INVALID",
+            "The current image reference is inconsistent. Image was not replaced.",
+          );
+        }
+      }
+
+      target.image = newAsset._id;
+      await target.save({ session });
+
+      const attachedResult = await MediaAsset.updateOne(
+        {
+          _id: newAsset._id,
+          organization: organizationId,
+          status: "uploaded",
+        },
+        {
+          $set: {
+            status: "attached",
+            expiresAt: null,
+          },
+        },
+        { session },
+      );
+
+      if (attachedResult.modifiedCount !== 1) {
+        throw createServiceError(
+          409,
+          "MEDIA_ATTACHMENT_CONFLICT",
+          "Image could not be attached.",
+        );
+      }
+
+      if (oldAsset) {
+        const oldResult = await MediaAsset.updateOne(
+          {
+            _id: oldAsset._id,
+            organization: organizationId,
+            product: product._id,
+            variant: variantId || null,
+            purpose,
+            status: "attached",
+          },
+          {
+            $set: {
+              status: "deleted",
+              cleanupNextAttemptAt: new Date(),
+            },
+          },
+          { session },
+        );
+
+        if (oldResult.modifiedCount !== 1) {
+          throw createServiceError(
+            409,
+            "OLD_IMAGE_CLEANUP_CONFLICT",
+            "Previous image could not be safely retired.",
+          );
+        }
+      }
+
+      attachedId = newAsset._id;
     });
 
-    await MediaAsset.deleteOne({
-      _id: mediaAsset._id,
-      status: "deleted",
-    });
-  } catch (error) {
-    console.error("Old image cleanup failed:", {
-      mediaAssetId: String(mediaAsset._id),
-      error: error.message,
-    });
+    return attachedId;
+  } finally {
+    await session.endSession();
   }
 }
 
@@ -336,107 +524,17 @@ export async function attachProductImage({
   productId,
   mediaAssetId,
 }) {
-  const session = await mongoose.startSession();
+  const attachedMediaAssetId = await attachImageTransaction({
+    organizationId,
+    productId,
+    mediaAssetId,
+  });
 
-  try {
-    let attachedMediaAsset;
-    let oldMediaAsset = null;
-
-    await session.withTransaction(async () => {
-      const product = await Product.findOne({
-        _id: productId,
-        organization: organizationId,
-      }).session(session);
-
-      if (!product) {
-        throw createServiceError(
-          404,
-          "PRODUCT_NOT_FOUND",
-          "Product not found in this organization.",
-        );
-      }
-
-      const mediaAsset = await MediaAsset.findOne({
-        _id: mediaAssetId,
-        organization: organizationId,
-        product: product._id,
-        variant: null,
-        purpose: "product_image",
-        status: "uploaded",
-      }).session(session);
-
-      if (!mediaAsset) {
-        throw createServiceError(
-          404,
-          "UPLOADED_PRODUCT_IMAGE_NOT_FOUND",
-          "Valid uploaded product image was not found.",
-        );
-      }
-
-      if (product.image) {
-        oldMediaAsset = await MediaAsset.findOne({
-          _id: product.image,
-          organization: organizationId,
-          status: "attached",
-        }).session(session);
-      }
-
-      product.image = mediaAsset._id;
-      await product.save({ session });
-
-      const result = await MediaAsset.updateOne(
-        {
-          _id: mediaAsset._id,
-          organization: organizationId,
-          status: "uploaded",
-        },
-        {
-          $set: {
-            status: "attached",
-            expiresAt: null,
-          },
-        },
-        { session },
-      );
-
-      if (result.modifiedCount !== 1) {
-        throw createServiceError(
-          409,
-          "MEDIA_ATTACHMENT_CONFLICT",
-          "Product image could not be attached. Please try again.",
-        );
-      }
-
-      if (oldMediaAsset) {
-        await MediaAsset.updateOne(
-          {
-            _id: oldMediaAsset._id,
-            status: "attached",
-          },
-          {
-            $set: {
-              status: "deleted",
-            },
-          },
-          { session },
-        );
-      }
-
-      attachedMediaAsset = mediaAsset._id;
-    });
-
-    if (oldMediaAsset) {
-      await deleteOldMediaAsset(oldMediaAsset);
-    }
-
-    return {
-      productId,
-      mediaAssetId: attachedMediaAsset,
-      status: "attached",
-    };
-  } finally {
-    await session.endSession();
-  }
+  return {
+    productId,
+    mediaAssetId: attachedMediaAssetId,
+    status: "attached",
+  };
 }
 
 export async function attachVariantImage({
@@ -445,122 +543,17 @@ export async function attachVariantImage({
   variantId,
   mediaAssetId,
 }) {
-  const session = await mongoose.startSession();
+  const attachedMediaAssetId = await attachImageTransaction({
+    organizationId,
+    productId,
+    variantId,
+    mediaAssetId,
+  });
 
-  try {
-    let attachedMediaAsset;
-    let oldMediaAsset = null;
-
-    await session.withTransaction(async () => {
-      const product = await Product.findOne({
-        _id: productId,
-        organization: organizationId,
-      })
-        .select("_id")
-        .session(session);
-
-      if (!product) {
-        throw createServiceError(
-          404,
-          "PRODUCT_NOT_FOUND",
-          "Product not found in this organization.",
-        );
-      }
-
-      const variant = await ProductVariant.findOne({
-        _id: variantId,
-        product: product._id,
-        organization: organizationId,
-      }).session(session);
-
-      if (!variant) {
-        throw createServiceError(
-          404,
-          "VARIANT_NOT_FOUND",
-          "Product variant not found.",
-        );
-      }
-
-      const mediaAsset = await MediaAsset.findOne({
-        _id: mediaAssetId,
-        organization: organizationId,
-        product: product._id,
-        variant: variant._id,
-        purpose: "variant_image",
-        status: "uploaded",
-      }).session(session);
-
-      if (!mediaAsset) {
-        throw createServiceError(
-          404,
-          "UPLOADED_VARIANT_IMAGE_NOT_FOUND",
-          "Valid uploaded variant image was not found.",
-        );
-      }
-
-      if (variant.image) {
-        oldMediaAsset = await MediaAsset.findOne({
-          _id: variant.image,
-          organization: organizationId,
-          status: "attached",
-        }).session(session);
-      }
-
-      variant.image = mediaAsset._id;
-      await variant.save({ session });
-
-      const result = await MediaAsset.updateOne(
-        {
-          _id: mediaAsset._id,
-          organization: organizationId,
-          status: "uploaded",
-        },
-        {
-          $set: {
-            status: "attached",
-            expiresAt: null,
-          },
-        },
-        { session },
-      );
-
-      if (result.modifiedCount !== 1) {
-        throw createServiceError(
-          409,
-          "MEDIA_ATTACHMENT_CONFLICT",
-          "Variant image could not be attached. Please try again.",
-        );
-      }
-
-      if (oldMediaAsset) {
-        await MediaAsset.updateOne(
-          {
-            _id: oldMediaAsset._id,
-            status: "attached",
-          },
-          {
-            $set: {
-              status: "deleted",
-            },
-          },
-          { session },
-        );
-      }
-
-      attachedMediaAsset = mediaAsset._id;
-    });
-
-    if (oldMediaAsset) {
-      await deleteOldMediaAsset(oldMediaAsset);
-    }
-
-    return {
-      productId,
-      variantId,
-      mediaAssetId: attachedMediaAsset,
-      status: "attached",
-    };
-  } finally {
-    await session.endSession();
-  }
+  return {
+    productId,
+    variantId,
+    mediaAssetId: attachedMediaAssetId,
+    status: "attached",
+  };
 }

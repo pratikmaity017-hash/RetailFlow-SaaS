@@ -45,6 +45,12 @@ const mediaAssetSchema = new mongoose.Schema(
       trim: true,
     },
 
+    stagingObjectKey: {
+      type: String,
+      default: null,
+      trim: true,
+    },
+
     mimeType: {
       type: String,
       enum: ["image/jpeg", "image/png", "image/webp", "image/avif"],
@@ -56,6 +62,18 @@ const mediaAssetSchema = new mongoose.Schema(
       required: true,
       min: 1,
       max: 5 * 1024 * 1024,
+    },
+
+    width: {
+      type: Number,
+      default: null,
+      min: 1,
+    },
+
+    height: {
+      type: Number,
+      default: null,
+      min: 1,
     },
 
     status: {
@@ -74,6 +92,43 @@ const mediaAssetSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    // Verification lease: prevents concurrent image processing.
+    verificationLeaseToken: {
+      type: String,
+      default: null,
+    },
+
+    verificationLeaseUntil: {
+      type: Date,
+      default: null,
+    },
+
+    // Cleanup lease: prevents concurrent object deletion.
+    cleanupLeaseToken: {
+      type: String,
+      default: null,
+    },
+
+    cleanupLeaseUntil: {
+      type: Date,
+      default: null,
+    },
+
+    cleanupAttempts: {
+      type: Number,
+      default: 0,
+    },
+
+    cleanupNextAttemptAt: {
+      type: Date,
+      default: null,
+    },
+
+    cleanupLastError: {
+      type: String,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -90,6 +145,19 @@ mediaAssetSchema.index({
   organization: 1,
   product: 1,
   variant: 1,
+});
+
+mediaAssetSchema.index({
+  status: 1,
+  cleanupNextAttemptAt: 1,
+  cleanupLeaseUntil: 1,
+});
+
+// Supports atomic verification claim and recovery after lease expiration.
+mediaAssetSchema.index({
+  status: 1,
+  verificationLeaseUntil: 1,
+  expiresAt: 1,
 });
 
 const MediaAsset = mongoose.model("MediaAsset", mediaAssetSchema);

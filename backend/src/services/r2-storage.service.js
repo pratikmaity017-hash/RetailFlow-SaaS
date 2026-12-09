@@ -3,29 +3,30 @@ import { randomUUID } from "node:crypto";
 import {
   S3Client,
   PutObjectCommand,
-  HeadObjectCommand,
   GetObjectCommand,
   DeleteObjectCommand,
+  ListObjectVersionsCommand,
 } from "@aws-sdk/client-s3";
 
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { fileTypeFromBuffer } from "file-type";
+import sharp from "sharp";
 
 import { env } from "../config/env.js";
 import { createServiceError } from "../utils/service-error.util.js";
 
-const UPLOAD_URL_EXPIRES_SECONDS = 300;
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
-const SIGNATURE_CHECK_BYTES = 4106;
+const MAX_IMAGE_PIXELS = 40_000_000;
+const UPLOAD_URL_EXPIRES_SECONDS = 300;
 
 const IMAGE_TYPES = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "image/avif": "avif",
+  "image/jpeg": { extension: "jpg", format: "jpeg" },
+  "image/png": { extension: "png", format: "png" },
+  "image/webp": { extension: "webp", format: "webp" },
+  "image/avif": { extension: "avif", format: "avif" },
 };
 
-let s3Client = null;
+let s3Client;
 
 function getS3Client() {
   if (!env.B2_CONFIGURED) {
@@ -63,91 +64,9 @@ function createSafeSlug(value) {
   return slug || "image";
 }
 
-export function buildProductImageObjectKey({
-  organizationId,
-  productName,
-  mimeType,
-}) {
-  const extension = IMAGE_TYPES[mimeType];
-
-  if (!extension) {
-    throw createServiceError(
-      400,
-      "UNSUPPORTED_IMAGE_TYPE",
-      "Unsupported image format.",
-    );
-  }
-
-  return [
-    "retailflow",
-    "organizations",
-    String(organizationId),
-    "products",
-    `${createSafeSlug(productName)}-${randomUUID()}.${extension}`,
-  ].join("/");
-}
-
-export function buildVariantImageObjectKey({
-  organizationId,
-  productName,
-  variantAttributes,
-  mimeType,
-}) {
-  const extension = IMAGE_TYPES[mimeType];
-
-  if (!extension) {
-    throw createServiceError(
-      400,
-      "UNSUPPORTED_IMAGE_TYPE",
-      "Unsupported image format.",
-    );
-  }
-
-  const variantName =
-    variantAttributes &&
-    typeof variantAttributes === "object" &&
-    !Array.isArray(variantAttributes)
-      ? Object.entries(variantAttributes)
-          .filter(([, value]) =>
-            ["string", "number", "boolean"].includes(typeof value),
-          )
-          .map(([key, value]) => `${key}-${value}`)
-          .join("-")
-      : "";
-
-  const productSlug = createSafeSlug(productName);
-  const variantSlug = createSafeSlug(variantName || "variant");
-
-  return [
-    "retailflow",
-    "organizations",
-    String(organizationId),
-    "products",
-    productSlug,
-    "variants",
-    `${variantSlug}-${randomUUID()}.${extension}`,
-  ].join("/");
-}
-
-export async function createImageUploadUrl({ objectKey, mimeType, sizeBytes }) {
-  if (!objectKey || typeof objectKey !== "string") {
-    throw createServiceError(
-      400,
-      "INVALID_OBJECT_KEY",
-      "A valid server-generated object key is required.",
-    );
-  }
-
-  if (!IMAGE_TYPES[mimeType]) {
-    throw createServiceError(
-      400,
-      "UNSUPPORTED_IMAGE_TYPE",
-      "Only JPEG, PNG, WebP and AVIF images are allowed.",
-    );
-  }
-
+function validateImageSize(sizeBytes) {
   if (
-    !Number.isInteger(sizeBytes) ||
+    !Number.isSafeInteger(sizeBytes) ||
     sizeBytes < 1 ||
     sizeBytes > MAX_IMAGE_SIZE_BYTES
   ) {
@@ -157,8 +76,143 @@ export async function createImageUploadUrl({ objectKey, mimeType, sizeBytes }) {
       "Image size must be between 1 byte and 5 MB.",
     );
   }
+}
 
-  const client = getS3Client();
+export function createStagingObjectKey({ organizationId }) {
+  return [
+    "retailflow",
+    "staging",
+    String(organizationId),
+    `${randomUUID()}.upload`,
+  ].join("/");
+}
+
+export function buildProductImageObjectKey({
+  organizationId,
+  productName,
+  mimeType,
+}) {
+  const type = IMAGE_TYPES[mimeType];
+
+  if (!type) {
+    throw createServiceError(
+      400,
+      "UNSUPPORTED_IMAGE_TYPE",
+      "Unsupported image format.",
+    );
+  }
+
+  return [
+    "retailflow",
+    "organizations",
+    String(organizationId),
+    "products",
+    `${createSafeSlug(productName)}-${randomUUID()}.${type.extension}`,
+  ].join("/");
+}
+
+export function buildVariantImageObjectKey({
+  organizationId,
+  productName,
+  variantAttributes,
+  mimeType,
+}) {
+  const type = IMAGE_TYPES[mimeType];
+
+  if (!type) {
+    throw createServiceError(
+      400,
+      "UNSUPPORTED_IMAGE_TYPE",
+      "Unsupported image format.",
+    );
+  }
+
+  const variantName =
+    variantAttributes && typeof variantAttributes === "object"
+      ? Object.entries(variantAttributes)
+          .filter(([, value]) =>
+            ["string", "number", "boolean"].includes(typeof value),
+          )
+          .map(([key, value]) => `${key}-${value}`)
+          .join("-")
+      : "";
+
+  return [
+    "retailflow",
+    "organizations",
+    String(organizationId),
+    "products",
+    createSafeSlug(productName),
+    "variants",
+    `${createSafeSlug(variantName || "variant")}-${randomUUID()}.${type.extension}`,
+  ].join("/");
+}
+
+/**
+ * Reads an S3 response stream with a strict memory limit.
+ * Never buffers an unlimited uploaded object.
+ */
+async function readStreamWithLimit(body, expectedSizeBytes) {
+  const chunks = [];
+  let totalBytes = 0;
+
+  try {
+    for await (const chunk of body) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+
+      totalBytes += buffer.length;
+
+      if (totalBytes > MAX_IMAGE_SIZE_BYTES || totalBytes > expectedSizeBytes) {
+        throw createServiceError(
+          400,
+          "INVALID_UPLOADED_IMAGE_SIZE",
+          "Uploaded image exceeds the permitted size.",
+        );
+      }
+
+      chunks.push(buffer);
+    }
+  } catch (error) {
+    if (body.destroy && !body.destroyed) {
+      body.destroy();
+    }
+
+    throw error;
+  }
+
+  if (totalBytes !== expectedSizeBytes) {
+    throw createServiceError(
+      400,
+      "INVALID_UPLOADED_IMAGE_SIZE",
+      "Uploaded image size does not match the declared size.",
+    );
+  }
+
+  return Buffer.concat(chunks, totalBytes);
+}
+
+export async function createImageUploadUrl({ objectKey, mimeType, sizeBytes }) {
+  if (
+    !objectKey ||
+    typeof objectKey !== "string" ||
+    !objectKey.startsWith("retailflow/staging/")
+  ) {
+    throw createServiceError(
+      400,
+      "INVALID_OBJECT_KEY",
+      "Invalid staging object key.",
+    );
+  }
+
+  if (!IMAGE_TYPES[mimeType]) {
+    throw createServiceError(
+      400,
+      "UNSUPPORTED_IMAGE_TYPE",
+      "Unsupported image format.",
+    );
+  }
+
+  validateImageSize(sizeBytes);
 
   const command = new PutObjectCommand({
     Bucket: env.B2_BUCKET_NAME,
@@ -167,7 +221,7 @@ export async function createImageUploadUrl({ objectKey, mimeType, sizeBytes }) {
     ContentLength: sizeBytes,
   });
 
-  const uploadUrl = await getSignedUrl(client, command, {
+  const uploadUrl = await getSignedUrl(getS3Client(), command, {
     expiresIn: UPLOAD_URL_EXPIRES_SECONDS,
   });
 
@@ -181,137 +235,270 @@ export async function createImageUploadUrl({ objectKey, mimeType, sizeBytes }) {
   };
 }
 
-export async function testStorageConnection() {
+export async function processUploadedImage({
+  stagingObjectKey,
+  finalObjectKey,
+  expectedMimeType,
+  expectedSizeBytes,
+}) {
   const client = getS3Client();
 
-  await client.send(
-    new PutObjectCommand({
-      Bucket: env.B2_BUCKET_NAME,
-      Key: "retailflow/connection-test.txt",
-      Body: "RetailFlow Backblaze B2 connection test",
-      ContentType: "text/plain",
-    }),
-  );
+  const expectedType = IMAGE_TYPES[expectedMimeType];
 
-  return true;
-}
-
-export async function getUploadedObjectMetadata({ objectKey }) {
-  if (!objectKey || typeof objectKey !== "string") {
+  if (!expectedType) {
     throw createServiceError(
       400,
-      "INVALID_OBJECT_KEY",
-      "A valid object key is required.",
+      "UNSUPPORTED_IMAGE_TYPE",
+      "Unsupported image format.",
     );
   }
 
-  const client = getS3Client();
+  validateImageSize(expectedSizeBytes);
+
+  if (
+    typeof stagingObjectKey !== "string" ||
+    !stagingObjectKey.startsWith("retailflow/staging/")
+  ) {
+    throw createServiceError(
+      400,
+      "INVALID_OBJECT_KEY",
+      "Invalid staging object key.",
+    );
+  }
+
+  if (
+    typeof finalObjectKey !== "string" ||
+    !finalObjectKey.startsWith("retailflow/organizations/")
+  ) {
+    throw createServiceError(
+      400,
+      "INVALID_OBJECT_KEY",
+      "Invalid final object key.",
+    );
+  }
+
+  let response;
 
   try {
-    const result = await client.send(
-      new HeadObjectCommand({
-        Bucket: env.B2_BUCKET_NAME,
-        Key: objectKey,
-      }),
-    );
-
-    const sizeBytes = result.ContentLength;
-    const declaredMimeType = result.ContentType;
-
-    if (
-      !Number.isInteger(sizeBytes) ||
-      sizeBytes < 1 ||
-      sizeBytes > MAX_IMAGE_SIZE_BYTES
-    ) {
-      throw createServiceError(
-        400,
-        "INVALID_UPLOADED_IMAGE_SIZE",
-        "Uploaded image must be between 1 byte and 5 MB.",
-      );
-    }
-
-    if (!IMAGE_TYPES[declaredMimeType]) {
-      throw createServiceError(
-        400,
-        "UNSUPPORTED_UPLOADED_IMAGE_TYPE",
-        "Uploaded file has an unsupported image format.",
-      );
-    }
-
-    // Read only the initial bytes required for image signature detection.
-    const signatureResult = await client.send(
+    response = await client.send(
       new GetObjectCommand({
         Bucket: env.B2_BUCKET_NAME,
-        Key: objectKey,
-        Range: `bytes=0-${SIGNATURE_CHECK_BYTES - 1}`,
+        Key: stagingObjectKey,
       }),
     );
-
-    if (!signatureResult.Body) {
-      throw createServiceError(
-        400,
-        "IMAGE_SIGNATURE_UNAVAILABLE",
-        "Uploaded image could not be inspected.",
-      );
-    }
-
-    const signatureBuffer = Buffer.from(
-      await signatureResult.Body.transformToByteArray(),
-    );
-
-    const detectedType = await fileTypeFromBuffer(signatureBuffer);
-
-    if (
-      !detectedType ||
-      !IMAGE_TYPES[detectedType.mime] ||
-      detectedType.mime !== declaredMimeType
-    ) {
-      throw createServiceError(
-        400,
-        "IMAGE_SIGNATURE_MISMATCH",
-        "The uploaded file content does not match its declared image format.",
-      );
-    }
-
-    return {
-      sizeBytes,
-      mimeType: detectedType.mime,
-      etag: result.ETag || null,
-    };
   } catch (error) {
     if (
-      error.name === "NotFound" ||
       error.name === "NoSuchKey" ||
+      error.name === "NotFound" ||
       error.$metadata?.httpStatusCode === 404
     ) {
       throw createServiceError(
         404,
         "UPLOADED_FILE_NOT_FOUND",
-        "Uploaded image was not found in storage.",
+        "Uploaded image was not found.",
       );
     }
 
     throw error;
   }
-}
 
-export async function deleteStoredObject({ objectKey }) {
-  if (!objectKey || typeof objectKey !== "string") {
+  if (!response.Body) {
     throw createServiceError(
       400,
-      "INVALID_OBJECT_KEY",
-      "A valid object key is required.",
+      "IMAGE_CONTENT_UNAVAILABLE",
+      "Uploaded image content is unavailable.",
     );
+  }
+
+  if (
+    Number.isFinite(response.ContentLength) &&
+    response.ContentLength !== expectedSizeBytes
+  ) {
+    response.Body.destroy?.();
+
+    throw createServiceError(
+      400,
+      "INVALID_UPLOADED_IMAGE_SIZE",
+      "Uploaded image size does not match the declared size.",
+    );
+  }
+
+  const input = await readStreamWithLimit(response.Body, expectedSizeBytes);
+
+  // Verify actual file signature.
+  const detected = await fileTypeFromBuffer(input);
+
+  if (
+    !detected ||
+    detected.mime !== expectedMimeType ||
+    !IMAGE_TYPES[detected.mime]
+  ) {
+    throw createServiceError(
+      400,
+      "IMAGE_SIGNATURE_MISMATCH",
+      "File content does not match the declared image type.",
+    );
+  }
+
+  let metadata;
+
+  try {
+    metadata = await sharp(input, {
+      limitInputPixels: MAX_IMAGE_PIXELS,
+      animated: false,
+      failOn: "error",
+    }).metadata();
+  } catch {
+    throw createServiceError(
+      400,
+      "IMAGE_DECODE_FAILED",
+      "Image is corrupted or cannot be safely decoded.",
+    );
+  }
+
+  // Verify the actual decoded image format too.
+  if (metadata.format !== expectedType.format) {
+    throw createServiceError(
+      400,
+      "IMAGE_FORMAT_MISMATCH",
+      "Decoded image format does not match the declared format.",
+    );
+  }
+
+  if (
+    !metadata.width ||
+    !metadata.height ||
+    metadata.width * metadata.height > MAX_IMAGE_PIXELS ||
+    (metadata.pages && metadata.pages > 1)
+  ) {
+    throw createServiceError(
+      400,
+      "INVALID_IMAGE_DIMENSIONS",
+      "Animated or oversized images are not allowed.",
+    );
+  }
+
+  let output;
+
+  try {
+    let pipeline = sharp(input, {
+      limitInputPixels: MAX_IMAGE_PIXELS,
+      animated: false,
+      failOn: "error",
+    }).rotate();
+
+    if (expectedType.format === "jpeg") {
+      pipeline = pipeline.jpeg({
+        quality: 88,
+        mozjpeg: true,
+      });
+    } else if (expectedType.format === "png") {
+      pipeline = pipeline.png({
+        compressionLevel: 9,
+      });
+    } else if (expectedType.format === "webp") {
+      pipeline = pipeline.webp({
+        quality: 88,
+      });
+    } else if (expectedType.format === "avif") {
+      pipeline = pipeline.avif({
+        quality: 75,
+      });
+    }
+
+    output = await pipeline.toBuffer({
+      resolveWithObject: true,
+    });
+  } catch {
+    throw createServiceError(
+      400,
+      "IMAGE_PROCESSING_FAILED",
+      "Image could not be safely processed.",
+    );
+  }
+
+  if (!output.data?.length || output.data.length > MAX_IMAGE_SIZE_BYTES) {
+    throw createServiceError(
+      400,
+      "INVALID_PROCESSED_IMAGE_SIZE",
+      "Processed image exceeds the 5 MB limit.",
+    );
+  }
+
+  const result = await client.send(
+    new PutObjectCommand({
+      Bucket: env.B2_BUCKET_NAME,
+      Key: finalObjectKey,
+      Body: output.data,
+      ContentLength: output.data.length,
+      ContentType: expectedMimeType,
+      CacheControl: "public, max-age=31536000, immutable",
+    }),
+  );
+
+  return {
+    sizeBytes: output.data.length,
+    mimeType: expectedMimeType,
+    etag: result.ETag || null,
+    width: output.info.width,
+    height: output.info.height,
+  };
+}
+
+/**
+ * Permanently removes every version and delete marker
+ * belonging to an exact object key.
+ */
+export async function deleteStoredObject({ objectKey }) {
+  if (!objectKey || typeof objectKey !== "string") {
+    throw createServiceError(400, "INVALID_OBJECT_KEY", "Invalid object key.");
   }
 
   const client = getS3Client();
 
-  await client.send(
-    new DeleteObjectCommand({
-      Bucket: env.B2_BUCKET_NAME,
-      Key: objectKey,
-    }),
-  );
+  let keyMarker;
+  let versionIdMarker;
+
+  do {
+    const page = await client.send(
+      new ListObjectVersionsCommand({
+        Bucket: env.B2_BUCKET_NAME,
+        Prefix: objectKey,
+        KeyMarker: keyMarker,
+        VersionIdMarker: versionIdMarker,
+        MaxKeys: 1000,
+      }),
+    );
+
+    const entries = [
+      ...(page.Versions || []),
+      ...(page.DeleteMarkers || []),
+    ].filter((entry) => entry.Key === objectKey && entry.VersionId);
+
+    for (const entry of entries) {
+      await client.send(
+        new DeleteObjectCommand({
+          Bucket: env.B2_BUCKET_NAME,
+          Key: objectKey,
+          VersionId: entry.VersionId,
+        }),
+      );
+    }
+
+    if (page.IsTruncated) {
+      if (!page.NextKeyMarker && !page.NextVersionIdMarker) {
+        throw new Error(
+          "B2 returned a truncated version listing without pagination markers.",
+        );
+      }
+
+      keyMarker = page.NextKeyMarker;
+      versionIdMarker = page.NextVersionIdMarker;
+    } else {
+      keyMarker = undefined;
+      versionIdMarker = undefined;
+    }
+  } while (keyMarker || versionIdMarker);
 
   return true;
 }
