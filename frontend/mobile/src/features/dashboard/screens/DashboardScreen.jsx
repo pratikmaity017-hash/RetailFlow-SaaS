@@ -31,14 +31,7 @@ import {
 import { getProducts } from "../../products/productService";
 
 import theme from "../../../theme";
-
-// Keeps dashboard data while navigating between screens.
-const dashboardCache = {
-  organizations: null,
-  selectedOrganizationId: "",
-  organizationContexts: new Map(),
-  productsByOrganization: new Map(),
-};
+import { dashboardCache } from "../dashboardCache";
 
 const getProductId = (product) => product?._id || product?.id;
 

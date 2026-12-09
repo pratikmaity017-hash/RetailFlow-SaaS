@@ -18,6 +18,7 @@ import {
 import { getGoogleIdToken } from "../services/googleSignInService";
 
 import { saveSession, getSession, clearSession } from "../services/authStorage";
+import { clearDashboardCache } from "../features/dashboard/dashboardCache";
 
 const AuthContext = createContext(null);
 
@@ -105,7 +106,7 @@ export function AuthProvider({ children }) {
       refreshToken: data.tokens.refreshToken,
       user: data.user,
     };
-
+    clearDashboardCache();
     await saveSession(session);
 
     setUser(data.user);
@@ -132,6 +133,7 @@ export function AuthProvider({ children }) {
       refreshToken: data.tokens.refreshToken,
       user: data.user,
     };
+    clearDashboardCache();
 
     await saveSession(session);
 
@@ -152,6 +154,7 @@ export function AuthProvider({ children }) {
         await logoutRequest(stored.accessToken);
       }
     } finally {
+      clearDashboardCache();
       await clearSession();
       setUser(null);
       setStatus("unauthenticated");
