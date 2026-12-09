@@ -24,6 +24,12 @@ const productSchema = new mongoose.Schema(
       default: "",
     },
 
+    image: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "MediaAsset",
+      default: null,
+    },
+
     category: {
       type: String,
       trim: true,

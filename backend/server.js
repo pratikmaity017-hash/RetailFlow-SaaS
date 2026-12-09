@@ -10,6 +10,7 @@ import {
 } from "./src/workers/payment-reconciliation.worker.js";
 import { startLifecycleOutboxWorker } from "./src/workers/lifecycle-outbox.worker.js";
 import { startLifecycleDeletionWorker } from "./src/workers/lifecycle-deletion.worker.js";
+import { startMediaCleanupWorker } from "./src/workers/media-cleanup.worker.js";
 import { createServer } from "node:http";
 import { initializeSocketServer } from "./src/realtime/socket.js";
 
@@ -19,6 +20,7 @@ let stopWebhookRecoveryWorker;
 let stopPrepaidPlanActivationWorker;
 let stopLifecycleOutboxWorker;
 let stopLifecycleDeletionWorker;
+let stopMediaCleanupWorker;
 
 async function startServer() {
   try {
@@ -29,6 +31,7 @@ async function startServer() {
     startPaymentReconciliationWorker();
     stopLifecycleOutboxWorker = startLifecycleOutboxWorker();
     stopLifecycleDeletionWorker = startLifecycleDeletionWorker();
+    stopMediaCleanupWorker = startMediaCleanupWorker();
 
     const PORT = Number(process.env.PORT) || env.PORT || 3000;
 
@@ -73,6 +76,10 @@ const shutdown = async (signal) => {
     if (stopLifecycleDeletionWorker) {
       await stopLifecycleDeletionWorker();
       stopLifecycleDeletionWorker = null;
+    }
+
+    if (stopMediaCleanupWorker) {
+      await stopMediaCleanupWorker();
     }
 
     await stopPaymentReconciliationWorker();

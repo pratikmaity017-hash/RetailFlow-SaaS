@@ -67,6 +67,36 @@ if (!/^[a-f0-9]{64}$/i.test(LIFECYCLE_ENCRYPTION_KEY)) {
 const ADVANCED_SERVICE_API_KEY =
   process.env.ADVANCED_SERVICE_API_KEY?.trim() || "";
 
+// Backblaze B2 S3-compatible storage configuration.
+const B2_ENDPOINT = process.env.B2_ENDPOINT?.trim() || "";
+const B2_REGION = process.env.B2_REGION?.trim() || "";
+const B2_BUCKET_NAME = process.env.B2_BUCKET_NAME?.trim() || "";
+const B2_ACCESS_KEY_ID = process.env.B2_ACCESS_KEY_ID?.trim() || "";
+const B2_SECRET_ACCESS_KEY = process.env.B2_SECRET_ACCESS_KEY?.trim() || "";
+
+const b2SettingsProvided = [
+  B2_ENDPOINT,
+  B2_REGION,
+  B2_BUCKET_NAME,
+  B2_ACCESS_KEY_ID,
+  B2_SECRET_ACCESS_KEY,
+].some(Boolean);
+
+if (
+  b2SettingsProvided &&
+  (!B2_ENDPOINT ||
+    !B2_REGION ||
+    !B2_BUCKET_NAME ||
+    !B2_ACCESS_KEY_ID ||
+    !B2_SECRET_ACCESS_KEY)
+) {
+  throw new Error(
+    "All B2 settings must be configured together: B2_ENDPOINT, B2_REGION, B2_BUCKET_NAME, B2_ACCESS_KEY_ID and B2_SECRET_ACCESS_KEY.",
+  );
+}
+
+const B2_CONFIGURED = b2SettingsProvided;
+
 if (!allowedEnvironments.includes(NODE_ENV)) {
   throw new Error(
     `Invalid NODE_ENV: ${NODE_ENV}. Must be development, test, or production.`,
@@ -193,4 +223,11 @@ export const env = Object.freeze({
   LIFECYCLE_ENCRYPTION_KEY,
 
   ADVANCED_SERVICE_API_KEY,
+
+  B2_ENDPOINT,
+  B2_REGION,
+  B2_BUCKET_NAME,
+  B2_ACCESS_KEY_ID,
+  B2_SECRET_ACCESS_KEY,
+  B2_CONFIGURED,
 });

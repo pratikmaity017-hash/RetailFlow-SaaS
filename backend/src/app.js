@@ -10,6 +10,7 @@ import authRoutes from "./routes/auth.route.js";
 import lifecycleRoutes from "./routes/lifecycle.routes.js";
 import organizationRoutes from "./routes/organization.routes.js";
 import productRoutes from "./routes/product.routes.js";
+import mediaUploadRoutes from "./routes/media-upload.routes.js";
 import productVariantRoutes from "./routes/product-variant.routes.js";
 import inventoryRoutes from "./routes/inventory.routes.js";
 import organizationInventoryRoutes from "./routes/organization-inventory.routes.js";
@@ -95,6 +96,7 @@ app.use("/api/lifecycle", lifecycleRoutes);
 app.use("/api/organizations", organizationRoutes);
 app.use("/api/business-categories", businessCategoryRoutes);
 app.use("/api/organizations/:organizationId/products", productRoutes);
+app.use("/api/organizations/:organizationId/products", mediaUploadRoutes);
 app.use(
   "/api/organizations/:organizationId/products/:productId/variants",
   productVariantRoutes,

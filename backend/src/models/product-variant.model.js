@@ -35,6 +35,12 @@ const productVariantSchema = new mongoose.Schema(
       default: {},
     },
 
+    image: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "MediaAsset",
+      default: null,
+    },
+
     costPrice: {
       type: Number,
       required: true,
