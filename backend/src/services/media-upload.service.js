@@ -21,6 +21,26 @@ import {
 const PENDING_UPLOAD_TTL_MINUTES = 10;
 const VERIFICATION_LEASE_MS = 5 * 60 * 1000;
 const VERIFICATION_HEARTBEAT_MS = 60 * 1000;
+const UPLOADED_MEDIA_TTL_MS = 24 * 60 * 60 * 1000;
+
+function getUploadedAssetAvailabilityConditions(now = new Date()) {
+  const legacyCutoff = new Date(now.getTime() - UPLOADED_MEDIA_TTL_MS);
+
+  return [
+    {
+      $or: [
+        { expiresAt: { $gt: now } },
+        {
+          expiresAt: null,
+          createdAt: { $gt: legacyCutoff },
+        },
+      ],
+    },
+    {
+      $or: [{ cleanupLeaseUntil: null }, { cleanupLeaseUntil: { $lte: now } }],
+    },
+  ];
+}
 
 const CLEANUP_ELIGIBLE_UPLOAD_ERRORS = new Set([
   "INVALID_UPLOADED_IMAGE_SIZE",
@@ -29,6 +49,7 @@ const CLEANUP_ELIGIBLE_UPLOAD_ERRORS = new Set([
   "INVALID_IMAGE_DIMENSIONS",
   "INVALID_PROCESSED_IMAGE_SIZE",
   "UPLOADED_FILE_NOT_FOUND",
+  "IMAGE_DECODE_FAILED",
 ]);
 
 async function createPendingMediaUpload({
@@ -349,9 +370,20 @@ export async function verifyImageUpload({
 
   const { mediaAsset, verificationLeaseToken } = claimed;
 
-  const attemptObjectKey = createVerificationObjectKey({
-    objectKey: mediaAsset.objectKey,
-  });
+  let attemptObjectKey;
+
+  try {
+    attemptObjectKey = createVerificationObjectKey({
+      objectKey: mediaAsset.objectKey,
+    });
+  } catch (error) {
+    await releaseVerificationLease({
+      mediaAssetId: mediaAsset._id,
+      verificationLeaseToken,
+    });
+
+    throw error;
+  }
 
   // Track the attempt key before any storage write can happen.
   const trackingResult = await MediaAsset.updateOne(
@@ -383,34 +415,42 @@ export async function verifyImageUpload({
 
   let leaseLost = false;
   let heartbeatRunning = false;
+  let heartbeatPromise = Promise.resolve();
 
-  const heartbeat = setInterval(async () => {
+  const heartbeat = setInterval(() => {
     if (heartbeatRunning || leaseLost) return;
 
     heartbeatRunning = true;
 
-    try {
-      const renewed = await renewVerificationLease({
-        mediaAssetId: mediaAsset._id,
-        verificationLeaseToken,
-      });
+    heartbeatPromise = (async () => {
+      try {
+        const renewed = await renewVerificationLease({
+          mediaAssetId: mediaAsset._id,
+          verificationLeaseToken,
+        });
 
-      if (!renewed) {
+        if (!renewed) {
+          leaseLost = true;
+        }
+      } catch (error) {
         leaseLost = true;
-      }
-    } catch (error) {
-      leaseLost = true;
 
-      console.error("Verification lease renewal failed:", {
-        mediaAssetId: String(mediaAsset._id),
-        message: error.message,
-      });
-    } finally {
-      heartbeatRunning = false;
-    }
+        console.error("Verification lease renewal failed:", {
+          mediaAssetId: String(mediaAsset._id),
+          message: error.message,
+        });
+      } finally {
+        heartbeatRunning = false;
+      }
+    })();
   }, VERIFICATION_HEARTBEAT_MS);
 
   heartbeat.unref?.();
+
+  async function stopVerificationHeartbeat() {
+    clearInterval(heartbeat);
+    await heartbeatPromise;
+  }
 
   let metadata;
 
@@ -422,7 +462,7 @@ export async function verifyImageUpload({
       expectedSizeBytes: mediaAsset.sizeBytes,
     });
   } catch (error) {
-    clearInterval(heartbeat);
+    await stopVerificationHeartbeat();
 
     if (CLEANUP_ELIGIBLE_UPLOAD_ERRORS.has(error.code)) {
       await markVerificationAssetDeleted({
@@ -439,8 +479,7 @@ export async function verifyImageUpload({
     throw error;
   }
 
-  clearInterval(heartbeat);
-
+  await stopVerificationHeartbeat();
   if (leaseLost) {
     await deleteFailedAttemptObject({
       mediaAssetId: mediaAsset._id,
@@ -472,7 +511,7 @@ export async function verifyImageUpload({
         etag: metadata.etag,
         width: metadata.width,
         height: metadata.height,
-        expiresAt: null,
+        expiresAt: new Date(Date.now() + UPLOADED_MEDIA_TTL_MS),
         verificationLeaseToken: null,
         verificationLeaseUntil: null,
       },
@@ -570,6 +609,7 @@ async function attachImageTransaction({
         variant: variantId || null,
         purpose,
         status: "uploaded",
+        $and: getUploadedAssetAvailabilityConditions(),
       }).session(session);
 
       if (!newAsset) {
@@ -615,6 +655,7 @@ async function attachImageTransaction({
             status: "attached",
             expiresAt: null,
           },
+          $and: getUploadedAssetAvailabilityConditions(),
         },
         { session },
       );
@@ -756,6 +797,7 @@ export async function attachUserAvatar({
         uploadedBy: userId,
         purpose: "user_avatar",
         status: "uploaded",
+        $and: getUploadedAssetAvailabilityConditions(),
       }).session(session);
 
       if (!newAsset) {
@@ -801,6 +843,7 @@ export async function attachUserAvatar({
             status: "attached",
             expiresAt: null,
           },
+          $and: getUploadedAssetAvailabilityConditions(),
         },
         { session },
       );

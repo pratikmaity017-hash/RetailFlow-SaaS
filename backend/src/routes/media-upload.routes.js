@@ -5,9 +5,15 @@ import { requireEmailVerified } from "../middlewares/require-email-verified.midd
 import { requireOrganization } from "../middlewares/organization.middleware.js";
 import { requireFeature } from "../middlewares/feature-entitlement.middleware.js";
 import { authorize } from "../middlewares/authorize.middleware.js";
-import { validate } from "../middlewares/validate.middleware.js";
+import {
+  validate,
+  validateParams,
+} from "../middlewares/validate.middleware.js";
 
-import { initializeImageUploadSchema } from "../validators/media-upload.validator.js";
+import {
+  initializeImageUploadSchema,
+  mediaAssetIdParamSchema,
+} from "../validators/media-upload.validator.js";
 
 import {
   initializeProductImageUploadController,

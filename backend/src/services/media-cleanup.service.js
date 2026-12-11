@@ -10,6 +10,7 @@ const CLEANUP_BATCH_SIZE = 50;
 const LEASE_MS = 2 * 60 * 1000;
 const CLEANUP_HEARTBEAT_MS = 30 * 1000;
 const STAGING_RETENTION_MS = 10 * 60 * 1000;
+const UNATTACHED_MEDIA_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 function retryDelay(attempts) {
   return Math.min(60 * 60 * 1000, 30_000 * 2 ** Math.min(attempts, 7));
@@ -261,13 +262,31 @@ export async function cleanupDeletedMediaAssets() {
   };
 }
 
-export async function cleanupExpiredPendingMediaAssets() {
+export async function cleanupExpiredUnattachedMediaAssets() {
   const now = new Date();
+
+  const legacyCutoff = new Date(now.getTime() - UNATTACHED_MEDIA_RETENTION_MS);
 
   const result = await MediaAsset.updateMany(
     {
-      status: "pending",
-      expiresAt: { $lte: now },
+      $or: [
+        {
+          status: "pending",
+          expiresAt: { $lte: now },
+        },
+        {
+          status: "uploaded",
+          $or: [
+            {
+              expiresAt: { $lte: now },
+            },
+            {
+              expiresAt: null,
+              createdAt: { $lte: legacyCutoff },
+            },
+          ],
+        },
+      ],
       $and: [
         {
           $or: [
@@ -289,6 +308,8 @@ export async function cleanupExpiredPendingMediaAssets() {
         expiresAt: null,
         verificationLeaseToken: null,
         verificationLeaseUntil: null,
+        cleanupLeaseToken: null,
+        cleanupLeaseUntil: null,
         cleanupNextAttemptAt: now,
       },
     },
@@ -402,7 +423,7 @@ export async function cleanupOldStagingObjects() {
 }
 
 export async function runMediaCleanup() {
-  const expired = await cleanupExpiredPendingMediaAssets();
+  const expired = await cleanupExpiredUnattachedMediaAssets();
   const deleted = await cleanupDeletedMediaAssets();
   const staging = await cleanupOldStagingObjects();
 
