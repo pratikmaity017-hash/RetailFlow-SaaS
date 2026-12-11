@@ -4,11 +4,13 @@ import { randomUUID } from "node:crypto";
 import Product from "../models/product.model.js";
 import ProductVariant from "../models/product-variant.model.js";
 import MediaAsset from "../models/media-asset.model.js";
+import User from "../models/user.model.js";
 import { createServiceError } from "../utils/service-error.util.js";
 
 import {
   buildProductImageObjectKey,
   buildVariantImageObjectKey,
+  buildUserAvatarObjectKey,
   createStagingObjectKey,
   createVerificationObjectKey,
   createImageUploadUrl,
@@ -698,5 +700,221 @@ export async function attachVariantImage({
     variantId,
     mediaAssetId: attachedMediaAssetId,
     status: "attached",
+  };
+}
+
+export async function initializeUserAvatarUpload({
+  organizationId,
+  userId,
+  mimeType,
+  sizeBytes,
+}) {
+  const user = await User.findById(userId).select("_id");
+
+  if (!user) {
+    throw createServiceError(404, "USER_NOT_FOUND", "User not found.");
+  }
+
+  const objectKey = buildUserAvatarObjectKey({
+    organizationId,
+    userId,
+    mimeType,
+  });
+
+  return createPendingMediaUpload({
+    organizationId,
+    userId,
+    productId: null,
+    variantId: null,
+    purpose: "user_avatar",
+    objectKey,
+    mimeType,
+    sizeBytes,
+  });
+}
+
+export async function attachUserAvatar({
+  organizationId,
+  userId,
+  mediaAssetId,
+}) {
+  const session = await mongoose.startSession();
+
+  let attachedId = null;
+
+  try {
+    await session.withTransaction(async () => {
+      const user = await User.findById(userId).session(session);
+
+      if (!user) {
+        throw createServiceError(404, "USER_NOT_FOUND", "User not found.");
+      }
+
+      const newAsset = await MediaAsset.findOne({
+        _id: mediaAssetId,
+        organization: organizationId,
+        uploadedBy: userId,
+        purpose: "user_avatar",
+        status: "uploaded",
+      }).session(session);
+
+      if (!newAsset) {
+        throw createServiceError(
+          404,
+          "UPLOADED_AVATAR_NOT_FOUND",
+          "Valid uploaded profile photo was not found.",
+        );
+      }
+
+      let oldAsset = null;
+
+      if (user.avatar) {
+        oldAsset = await MediaAsset.findOne({
+          _id: user.avatar,
+          uploadedBy: userId,
+          purpose: "user_avatar",
+          status: "attached",
+        }).session(session);
+
+        if (!oldAsset) {
+          throw createServiceError(
+            409,
+            "EXISTING_AVATAR_REFERENCE_INVALID",
+            "Current profile photo reference is inconsistent.",
+          );
+        }
+      }
+
+      user.avatar = newAsset._id;
+      await user.save({ session });
+
+      const attachResult = await MediaAsset.updateOne(
+        {
+          _id: newAsset._id,
+          organization: organizationId,
+          uploadedBy: userId,
+          purpose: "user_avatar",
+          status: "uploaded",
+        },
+        {
+          $set: {
+            status: "attached",
+            expiresAt: null,
+          },
+        },
+        { session },
+      );
+
+      if (attachResult.modifiedCount !== 1) {
+        throw createServiceError(
+          409,
+          "AVATAR_ATTACHMENT_CONFLICT",
+          "Profile photo could not be attached.",
+        );
+      }
+
+      if (oldAsset) {
+        const oldResult = await MediaAsset.updateOne(
+          {
+            _id: oldAsset._id,
+            uploadedBy: userId,
+            purpose: "user_avatar",
+            status: "attached",
+          },
+          {
+            $set: {
+              status: "deleted",
+              cleanupNextAttemptAt: new Date(),
+            },
+          },
+          { session },
+        );
+
+        if (oldResult.modifiedCount !== 1) {
+          throw createServiceError(
+            409,
+            "OLD_AVATAR_CLEANUP_CONFLICT",
+            "Previous profile photo could not be safely retired.",
+          );
+        }
+      }
+
+      attachedId = newAsset._id;
+    });
+
+    return {
+      userId,
+      mediaAssetId: attachedId,
+      status: "attached",
+    };
+  } finally {
+    await session.endSession();
+  }
+}
+
+export async function removeUserAvatar({ userId }) {
+  const session = await mongoose.startSession();
+
+  try {
+    await session.withTransaction(async () => {
+      const user = await User.findById(userId).session(session);
+
+      if (!user) {
+        throw createServiceError(404, "USER_NOT_FOUND", "User not found.");
+      }
+
+      if (!user.avatar) {
+        return;
+      }
+
+      const oldAsset = await MediaAsset.findOne({
+        _id: user.avatar,
+        uploadedBy: userId,
+        purpose: "user_avatar",
+        status: "attached",
+      }).session(session);
+
+      if (!oldAsset) {
+        throw createServiceError(
+          409,
+          "AVATAR_REFERENCE_INVALID",
+          "Profile photo reference is inconsistent.",
+        );
+      }
+
+      user.avatar = null;
+      await user.save({ session });
+
+      const result = await MediaAsset.updateOne(
+        {
+          _id: oldAsset._id,
+          uploadedBy: userId,
+          purpose: "user_avatar",
+          status: "attached",
+        },
+        {
+          $set: {
+            status: "deleted",
+            cleanupNextAttemptAt: new Date(),
+          },
+        },
+        { session },
+      );
+
+      if (result.modifiedCount !== 1) {
+        throw createServiceError(
+          409,
+          "AVATAR_REMOVAL_CONFLICT",
+          "Profile photo could not be removed.",
+        );
+      }
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  return {
+    userId,
+    photoRemoved: true,
   };
 }

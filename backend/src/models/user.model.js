@@ -9,6 +9,12 @@ const userSchema = new mongoose.Schema(
       minlength: [2, "Name must contain at least 2 characters"],
       maxlength: [100, "Name cannot exceed 100 characters"],
     },
+    
+    avatar: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "MediaAsset",
+      default: null,
+    },
 
     email: {
       type: String,

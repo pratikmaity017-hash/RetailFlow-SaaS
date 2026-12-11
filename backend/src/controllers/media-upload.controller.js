@@ -4,6 +4,9 @@ import {
   verifyImageUpload,
   attachProductImage,
   attachVariantImage,
+  initializeUserAvatarUpload,
+  attachUserAvatar,
+  removeUserAvatar,
 } from "../services/media-upload.service.js";
 
 export async function initializeProductImageUploadController(req, res, next) {
@@ -96,6 +99,59 @@ export async function attachVariantImageController(req, res, next) {
       success: true,
       message: "Variant image attached successfully",
       data: { mediaAsset: result },
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function initializeUserAvatarUploadController(req, res, next) {
+  try {
+    const upload = await initializeUserAvatarUpload({
+      organizationId: req.organization.id,
+      userId: req.auth.userId,
+      mimeType: req.body.mimeType,
+      sizeBytes: req.body.sizeBytes,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Profile photo upload initialized successfully",
+      data: { upload },
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function attachUserAvatarController(req, res, next) {
+  try {
+    const result = await attachUserAvatar({
+      organizationId: req.organization.id,
+      userId: req.auth.userId,
+      mediaAssetId: req.params.mediaAssetId,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile photo updated successfully",
+      data: { avatar: result },
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function removeUserAvatarController(req, res, next) {
+  try {
+    const result = await removeUserAvatar({
+      userId: req.auth.userId,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile photo removed successfully",
+      data: { avatar: result },
     });
   } catch (error) {
     return next(error);

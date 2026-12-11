@@ -149,6 +149,27 @@ export function buildVariantImageObjectKey({
   ].join("/");
 }
 
+export function buildUserAvatarObjectKey({ organizationId, userId, mimeType }) {
+  const type = IMAGE_TYPES[mimeType];
+
+  if (!type) {
+    throw createServiceError(
+      400,
+      "UNSUPPORTED_IMAGE_TYPE",
+      "Unsupported image format.",
+    );
+  }
+
+  return [
+    "retailflow",
+    "organizations",
+    String(organizationId),
+    "users",
+    String(userId),
+    `avatar-${randomUUID()}.${type.extension}`,
+  ].join("/");
+}
+
 /**
  * Each verification attempt gets a unique final object key.
  * This prevents an expired/stale request from overwriting

@@ -32,6 +32,7 @@ import {
 import { authenticate } from "../middlewares/authenticate.middleware.js";
 import { createRateLimiter } from "../middlewares/rate-limit.middleware.js";
 import User from "../models/user.model.js";
+import { addUserAvatarUrl } from "../utils/media-image.util.js";
 
 const registerRateLimit = createRateLimiter({
   name: "auth-register",
@@ -189,7 +190,7 @@ router.post(
 router.get("/me", authenticate, async (req, res, next) => {
   try {
     const user = await User.findById(req.auth.userId).select(
-      "_id name email emailVerifiedAt",
+      "_id name email emailVerifiedAt avatar",
     );
 
     if (!user) {
@@ -199,6 +200,8 @@ router.get("/me", authenticate, async (req, res, next) => {
         code: "ACCOUNT_UNAVAILABLE",
       });
     }
+
+    const userProfile = await addUserAvatarUrl(user);
 
     return res.status(200).json({
       success: true,
@@ -210,6 +213,7 @@ router.get("/me", authenticate, async (req, res, next) => {
         name: user.name,
         email: user.email,
         emailVerifiedAt: user.emailVerifiedAt,
+        photoUrl: userProfile.photoUrl,
       },
     });
   } catch (error) {

@@ -26,6 +26,13 @@ import {
   revokeOrganizationInvitationController,
 } from "../controllers/organization.controller.js";
 
+import {
+  initializeUserAvatarUploadController,
+  verifyImageUploadController,
+  attachUserAvatarController,
+  removeUserAvatarController,
+} from "../controllers/media-upload.controller.js";
+
 import { getOrganizationSubscriptionController } from "../controllers/subscription.controller.js";
 import { getAvailableSubscriptionPlansController } from "../controllers/subscription-plan.controller.js";
 import { getOrganizationSubscriptionUsageController } from "../controllers/subscription-usage.controller.js";
@@ -72,12 +79,50 @@ import {
 
 import { getSubscriptionPaymentHistoryController } from "../controllers/subscription-payment-history.controller.js";
 import { subscriptionPaymentHistoryQuerySchema } from "../validators/subscription-payment-history.validator.js";
+import { initializeImageUploadSchema } from "../validators/media-upload.validator.js";
 import {
   cancelOrganizationSubscriptionController,
   resumeOrganizationSubscriptionController,
 } from "../controllers/subscription-cancellation.controller.js";
 
 const router = Router();
+
+// Initialize authenticated user's profile photo upload.
+router.post(
+  "/:organizationId/profile/photo/upload",
+  authenticate,
+  requireEmailVerified,
+  requireOrganization,
+  validate(initializeImageUploadSchema),
+  initializeUserAvatarUploadController,
+);
+
+// Verify authenticated user's uploaded profile photo.
+router.post(
+  "/:organizationId/profile/photo/:mediaAssetId/verify",
+  authenticate,
+  requireEmailVerified,
+  requireOrganization,
+  verifyImageUploadController,
+);
+
+// Attach or replace authenticated user's profile photo.
+router.post(
+  "/:organizationId/profile/photo/:mediaAssetId/attach",
+  authenticate,
+  requireEmailVerified,
+  requireOrganization,
+  attachUserAvatarController,
+);
+
+// Remove authenticated user's profile photo.
+router.delete(
+  "/:organizationId/profile/photo",
+  authenticate,
+  requireEmailVerified,
+  requireOrganization,
+  removeUserAvatarController,
+);
 
 // Create an organization and become its owner.
 router.post(

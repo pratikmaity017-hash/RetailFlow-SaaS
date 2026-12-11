@@ -86,3 +86,37 @@ export async function addMediaImageUrls(documents, organizationId) {
       : null,
   }));
 }
+
+export async function addUserAvatarUrl(user) {
+  if (!user) return user;
+
+  const data =
+    typeof user.toObject === "function" ? user.toObject() : { ...user };
+
+  data.photoUrl = null;
+
+  if (!data.avatar) {
+    return data;
+  }
+
+  const baseUrl = getImageKitBaseUrl();
+
+  if (!baseUrl) {
+    return data;
+  }
+
+  const asset = await MediaAsset.findOne({
+    _id: data.avatar,
+    uploadedBy: data._id,
+    purpose: "user_avatar",
+    status: "attached",
+  })
+    .select("objectKey")
+    .lean();
+
+  if (asset?.objectKey) {
+    data.photoUrl = buildImageUrl(baseUrl, asset.objectKey);
+  }
+
+  return data;
+}
