@@ -23,12 +23,9 @@ const VERIFICATION_HEARTBEAT_MS = 60 * 1000;
 const CLEANUP_ELIGIBLE_UPLOAD_ERRORS = new Set([
   "INVALID_UPLOADED_IMAGE_SIZE",
   "IMAGE_SIGNATURE_MISMATCH",
-  "IMAGE_DECODE_FAILED",
   "IMAGE_FORMAT_MISMATCH",
-  "IMAGE_PROCESSING_FAILED",
   "INVALID_IMAGE_DIMENSIONS",
   "INVALID_PROCESSED_IMAGE_SIZE",
-  "UNSUPPORTED_UPLOADED_IMAGE_TYPE",
   "UPLOADED_FILE_NOT_FOUND",
 ]);
 
@@ -262,6 +259,7 @@ async function releaseVerificationLease({
       _id: mediaAssetId,
       status: "pending",
       verificationLeaseToken,
+      verificationLeaseUntil: { $gt: new Date() },
     },
     {
       $set: {
@@ -281,6 +279,7 @@ async function markVerificationAssetDeleted({
       _id: mediaAssetId,
       status: "pending",
       verificationLeaseToken,
+      verificationLeaseUntil: { $gt: new Date() },
     },
     {
       $set: {
@@ -381,8 +380,13 @@ export async function verifyImageUpload({
   }
 
   let leaseLost = false;
+  let heartbeatRunning = false;
 
   const heartbeat = setInterval(async () => {
+    if (heartbeatRunning || leaseLost) return;
+
+    heartbeatRunning = true;
+
     try {
       const renewed = await renewVerificationLease({
         mediaAssetId: mediaAsset._id,
@@ -399,6 +403,8 @@ export async function verifyImageUpload({
         mediaAssetId: String(mediaAsset._id),
         message: error.message,
       });
+    } finally {
+      heartbeatRunning = false;
     }
   }, VERIFICATION_HEARTBEAT_MS);
 

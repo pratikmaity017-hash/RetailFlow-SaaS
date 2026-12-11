@@ -83,6 +83,7 @@ async function releaseAfterFailure(asset, token, error) {
     {
       _id: asset._id,
       cleanupLeaseToken: token,
+      cleanupLeaseUntil: { $gt: new Date() },
     },
     {
       $set: {
@@ -178,6 +179,7 @@ async function cleanupDeletedAsset(asset, token) {
       _id: asset._id,
       status: "deleted",
       cleanupLeaseToken: token,
+      cleanupLeaseUntil: { $gt: new Date() },
     });
 
     if (result.deletedCount === 1) {
@@ -190,6 +192,7 @@ async function cleanupDeletedAsset(asset, token) {
         _id: asset._id,
         status: "deleted",
         cleanupLeaseToken: token,
+        cleanupLeaseUntil: { $gt: new Date() },
       },
       {
         $set: {
@@ -341,6 +344,7 @@ export async function cleanupOldStagingObjects() {
           _id: asset._id,
           status: { $in: ["uploaded", "attached"] },
           cleanupLeaseToken: token,
+          cleanupLeaseUntil: { $gt: new Date() },
         },
         {
           $set: {
