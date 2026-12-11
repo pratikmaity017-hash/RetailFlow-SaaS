@@ -79,7 +79,10 @@ import {
 
 import { getSubscriptionPaymentHistoryController } from "../controllers/subscription-payment-history.controller.js";
 import { subscriptionPaymentHistoryQuerySchema } from "../validators/subscription-payment-history.validator.js";
-import { initializeImageUploadSchema } from "../validators/media-upload.validator.js";
+import {
+  initializeImageUploadSchema,
+  mediaAssetIdParamSchema,
+} from "../validators/media-upload.validator.js";
 import {
   cancelOrganizationSubscriptionController,
   resumeOrganizationSubscriptionController,
@@ -103,6 +106,7 @@ router.post(
   authenticate,
   requireEmailVerified,
   requireOrganization,
+  validateParams(mediaAssetIdParamSchema, "mediaAssetId"),
   verifyImageUploadController,
 );
 
@@ -112,6 +116,7 @@ router.post(
   authenticate,
   requireEmailVerified,
   requireOrganization,
+  validateParams(mediaAssetIdParamSchema, "mediaAssetId"),
   attachUserAvatarController,
 );
 
