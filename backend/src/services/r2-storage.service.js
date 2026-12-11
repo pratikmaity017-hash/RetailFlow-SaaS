@@ -506,9 +506,29 @@ export async function processUploadedImage({
  * listing from the beginning. This avoids advancing pagination markers
  * while the version list itself is changing.
  */
+
 export async function deleteStoredObject({ objectKey }) {
-  if (!objectKey || typeof objectKey !== "string") {
-    throw createServiceError(400, "INVALID_OBJECT_KEY", "Invalid object key.");
+  const isAllowedPrefix =
+    typeof objectKey === "string" &&
+    (objectKey.startsWith("retailflow/staging/") ||
+      objectKey.startsWith("retailflow/organizations/"));
+
+  const hasUnsafePath =
+    typeof objectKey !== "string" ||
+    objectKey.length === 0 ||
+    objectKey.length > 1024 ||
+    objectKey.includes("\\") ||
+    /[\u0000-\u001F\u007F]/.test(objectKey) ||
+    objectKey
+      .split("/")
+      .some((segment) => !segment || segment === "." || segment === "..");
+
+  if (!isAllowedPrefix || hasUnsafePath) {
+    throw createServiceError(
+      400,
+      "INVALID_OBJECT_KEY",
+      "Invalid or unauthorized storage object key.",
+    );
   }
 
   const client = getS3Client();
