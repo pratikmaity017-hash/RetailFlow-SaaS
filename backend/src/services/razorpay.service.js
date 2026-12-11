@@ -422,3 +422,316 @@ export async function fetchRazorpayOrdersByReceipt(receipt) {
       notes: order.notes,
     }));
 }
+
+async function requestRazorpayJson(path, { method = "GET", body } = {}) {
+  const isWriteRequest = method !== "GET";
+  let response;
+
+  try {
+    response = await fetch(`${RAZORPAY_API_BASE_URL}${path}`, {
+      method,
+      headers: {
+        Authorization: getRazorpayAuthorization(),
+        "Content-Type": "application/json",
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (cause) {
+    const error = new Error(
+      isWriteRequest
+        ? "Razorpay request outcome is unknown"
+        : "Unable to connect to Razorpay",
+      { cause },
+    );
+
+    error.statusCode = 503;
+    error.code = isWriteRequest
+      ? "RAZORPAY_REQUEST_OUTCOME_UNKNOWN"
+      : "RAZORPAY_CONNECTION_FAILED";
+    error.outcomeUnknown = isWriteRequest;
+
+    throw error;
+  }
+
+  const result = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const outcomeUnknown =
+      isWriteRequest && (response.status === 409 || response.status >= 500);
+
+    console.error("Razorpay API request failed:", {
+      path,
+      method,
+      status: response.status,
+      code: result?.error?.code,
+    });
+
+    const error = new Error(
+      outcomeUnknown
+        ? "Razorpay request outcome is unknown"
+        : result?.error?.description || "Razorpay API request failed",
+    );
+
+    error.statusCode = outcomeUnknown ? 503 : 502;
+    error.code = outcomeUnknown
+      ? "RAZORPAY_REQUEST_OUTCOME_UNKNOWN"
+      : "RAZORPAY_API_REQUEST_FAILED";
+    error.outcomeUnknown = outcomeUnknown;
+
+    throw error;
+  }
+
+  return result;
+}
+
+function validateRazorpayPlanResponse(plan, expected) {
+  if (
+    typeof plan?.id !== "string" ||
+    !plan.id.startsWith("plan_") ||
+    plan.period !== expected.period ||
+    plan.interval !== expected.interval ||
+    plan.item?.amount !== expected.amountPaise ||
+    plan.item?.currency !== expected.currency
+  ) {
+    const error = new Error("Razorpay returned an invalid Plan response");
+    error.statusCode = 502;
+    error.code = "RAZORPAY_PLAN_RESPONSE_INVALID";
+    error.outcomeUnknown = true;
+    throw error;
+  }
+}
+
+export async function createRazorpayPlan({
+  name,
+  description = "",
+  amountPaise,
+  currency = "INR",
+  period,
+  interval = 1,
+  notes = {},
+}) {
+  if (
+    typeof name !== "string" ||
+    name.trim().length < 2 ||
+    name.trim().length > 100 ||
+    !Number.isSafeInteger(amountPaise) ||
+    amountPaise < 100 ||
+    currency !== "INR" ||
+    !["monthly", "yearly"].includes(period) ||
+    !Number.isSafeInteger(interval) ||
+    interval < 1 ||
+    !notes ||
+    typeof notes !== "object" ||
+    Array.isArray(notes) ||
+    Object.keys(notes).length > 15
+  ) {
+    const error = new Error("Invalid Razorpay Plan details");
+    error.statusCode = 400;
+    error.code = "INVALID_RAZORPAY_PLAN_DETAILS";
+    throw error;
+  }
+
+  const expected = {
+    amountPaise,
+    currency,
+    period,
+    interval,
+  };
+
+  const result = await requestRazorpayJson("/plans", {
+    method: "POST",
+    body: {
+      period,
+      interval,
+      item: {
+        name: name.trim(),
+        amount: amountPaise,
+        currency,
+        ...(description ? { description: description.trim() } : {}),
+      },
+      notes,
+    },
+  });
+
+  validateRazorpayPlanResponse(result, expected);
+
+  return {
+    id: result.id,
+    period: result.period,
+    interval: result.interval,
+    item: {
+      name: result.item.name,
+      amount: result.item.amount,
+      currency: result.item.currency,
+    },
+  };
+}
+
+export async function fetchRazorpayPlan(planId) {
+  if (typeof planId !== "string" || !/^plan_[A-Za-z0-9]+$/.test(planId)) {
+    const error = new Error("Valid Razorpay Plan ID is required");
+    error.statusCode = 400;
+    error.code = "INVALID_RAZORPAY_PLAN_ID";
+    throw error;
+  }
+
+  const result = await requestRazorpayJson(
+    `/plans/${encodeURIComponent(planId)}`,
+  );
+
+  if (result?.id !== planId || !result?.item) {
+    const error = new Error("Razorpay returned an invalid Plan");
+    error.statusCode = 502;
+    error.code = "RAZORPAY_PLAN_RESPONSE_INVALID";
+    throw error;
+  }
+
+  return {
+    id: result.id,
+    period: result.period,
+    interval: result.interval,
+    item: {
+      name: result.item.name,
+      amount: result.item.amount,
+      currency: result.item.currency,
+    },
+  };
+}
+
+export async function createRazorpaySubscription({
+  planId,
+  period,
+  totalCount,
+  startAt,
+  expireBy,
+  customerNotify = true,
+  notes = {},
+}) {
+  if (
+    typeof planId !== "string" ||
+    !/^plan_[A-Za-z0-9]+$/.test(planId) ||
+    !["monthly", "yearly"].includes(period) ||
+    !Number.isSafeInteger(totalCount) ||
+    totalCount < 1 ||
+    totalCount > (period === "monthly" ? 1200 : 100) ||
+    (startAt !== undefined &&
+      (!Number.isSafeInteger(startAt) ||
+        startAt <= Math.floor(Date.now() / 1000))) ||
+    (expireBy !== undefined &&
+      (!Number.isSafeInteger(expireBy) ||
+        expireBy <= Math.floor(Date.now() / 1000))) ||
+    typeof customerNotify !== "boolean" ||
+    !notes ||
+    typeof notes !== "object" ||
+    Array.isArray(notes) ||
+    Object.keys(notes).length > 15
+  ) {
+    const error = new Error("Invalid Razorpay Subscription details");
+    error.statusCode = 400;
+    error.code = "INVALID_RAZORPAY_SUBSCRIPTION_DETAILS";
+    throw error;
+  }
+
+  const body = {
+    plan_id: planId,
+    total_count: totalCount,
+    quantity: 1,
+    customer_notify: customerNotify,
+    notes,
+  };
+
+  if (startAt !== undefined) {
+    body.start_at = startAt;
+  }
+
+  if (expireBy !== undefined) {
+    body.expire_by = expireBy;
+  }
+
+  const result = await requestRazorpayJson("/subscriptions", {
+    method: "POST",
+    body,
+  });
+
+  const validStatuses = [
+    "created",
+    "authenticated",
+    "active",
+    "pending",
+    "halted",
+    "cancelled",
+    "completed",
+    "expired",
+  ];
+
+  if (
+    typeof result?.id !== "string" ||
+    !result.id.startsWith("sub_") ||
+    result.plan_id !== planId ||
+    !validStatuses.includes(result.status) ||
+    typeof result.short_url !== "string"
+  ) {
+    const error = new Error(
+      "Razorpay returned an invalid Subscription response",
+    );
+    error.statusCode = 502;
+    error.code = "RAZORPAY_SUBSCRIPTION_RESPONSE_INVALID";
+    error.outcomeUnknown = true;
+    throw error;
+  }
+
+  return {
+    id: result.id,
+    planId: result.plan_id,
+    status: result.status,
+    shortUrl: result.short_url,
+    customerId: result.customer_id || null,
+    startAt: result.start_at || null,
+    chargeAt: result.charge_at || null,
+    currentStart: result.current_start || null,
+    currentEnd: result.current_end || null,
+    totalCount: result.total_count,
+    paidCount: result.paid_count,
+    remainingCount: result.remaining_count,
+  };
+}
+
+export async function fetchRazorpaySubscription(subscriptionId) {
+  if (
+    typeof subscriptionId !== "string" ||
+    !/^sub_[A-Za-z0-9]+$/.test(subscriptionId)
+  ) {
+    const error = new Error("Valid Razorpay Subscription ID is required");
+    error.statusCode = 400;
+    error.code = "INVALID_RAZORPAY_SUBSCRIPTION_ID";
+    throw error;
+  }
+
+  const result = await requestRazorpayJson(
+    `/subscriptions/${encodeURIComponent(subscriptionId)}`,
+  );
+
+  if (result?.id !== subscriptionId || !result?.plan_id) {
+    const error = new Error("Razorpay returned an invalid Subscription");
+    error.statusCode = 502;
+    error.code = "RAZORPAY_SUBSCRIPTION_RESPONSE_INVALID";
+    throw error;
+  }
+
+  return {
+    id: result.id,
+    planId: result.plan_id,
+    customerId: result.customer_id || null,
+    status: result.status,
+    startAt: result.start_at || null,
+    chargeAt: result.charge_at || null,
+    currentStart: result.current_start || null,
+    currentEnd: result.current_end || null,
+    endedAt: result.ended_at || null,
+    totalCount: result.total_count,
+    paidCount: result.paid_count,
+    remainingCount: result.remaining_count,
+    shortUrl: result.short_url || null,
+  };
+}

@@ -35,6 +35,7 @@ import {
 
 import { getOrganizationSubscriptionController } from "../controllers/subscription.controller.js";
 import { getAvailableSubscriptionPlansController } from "../controllers/subscription-plan.controller.js";
+import { createSubscriptionMandateController } from "../controllers/subscription-mandate.controller.js";
 import { getOrganizationSubscriptionUsageController } from "../controllers/subscription-usage.controller.js";
 import { requestSubscriptionPlanChangeController } from "../controllers/subscription-change.controller.js";
 import { createSubscriptionCheckoutController } from "../controllers/subscription-checkout.controller.js";
@@ -48,6 +49,7 @@ import {
   subscriptionPaymentParamsSchema,
   recoverSubscriptionPaymentSchema,
 } from "../validators/subscription-payment.validator.js";
+import { createSubscriptionMandateSchema } from "../validators/subscription-mandate.validator.js";
 
 import {
   createOrganizationSchema,
@@ -348,6 +350,18 @@ router.post(
   validateParams(subscriptionCheckoutParamsSchema),
   validate(createSubscriptionCheckoutSchema),
   createSubscriptionCheckoutController,
+);
+
+// Create a Razorpay Autopay subscription mandate.
+router.post(
+  "/:organizationId/subscription/autopay/mandate",
+  authenticate,
+  requireEmailVerified,
+  requireOrganization,
+  authorize("owner"),
+  validateParams(subscriptionCheckoutParamsSchema),
+  validate(createSubscriptionMandateSchema),
+  createSubscriptionMandateController,
 );
 
 // Create a Razorpay order for renewing an existing paid subscription.
