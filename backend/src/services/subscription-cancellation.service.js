@@ -61,6 +61,48 @@ export async function cancelOrganizationSubscription({ organizationId }) {
 
     const now = new Date();
 
+    const pendingChange = subscription.pendingChange;
+
+    let capturedUpcomingPayment = null;
+
+    if (pendingChange?.billingPayment) {
+      capturedUpcomingPayment = await BillingPayment.findOne({
+        _id: pendingChange.billingPayment,
+        organization: organizationId,
+        subscription: subscription._id,
+        plan: pendingChange.plan,
+        paymentType: "plan_change",
+        billingInterval: pendingChange.billingInterval,
+      });
+
+      if (!capturedUpcomingPayment) {
+        throw createServiceError(
+          409,
+          "UPCOMING_PLAN_PAYMENT_NOT_FOUND",
+          "Upcoming plan payment could not be verified. Cancellation requires review.",
+        );
+      }
+
+      if (
+        capturedUpcomingPayment.status === "captured" &&
+        capturedUpcomingPayment.reconciliation?.status !== "resolved"
+      ) {
+        throw createServiceError(
+          409,
+          "UPCOMING_PLAN_PAYMENT_RECONCILIATION_PENDING",
+          "Upcoming plan payment reconciliation must finish before cancellation.",
+        );
+      }
+
+      if (capturedUpcomingPayment.status !== "captured") {
+        throw createServiceError(
+          409,
+          "UPCOMING_PLAN_PAYMENT_NOT_CAPTURED",
+          "Upcoming plan payment is not in a refundable captured state. Cancellation requires review.",
+        );
+      }
+    }
+
     if (subscription.currentPeriodEnd <= now) {
       throw createServiceError(
         409,
@@ -80,6 +122,7 @@ export async function cancelOrganizationSubscription({ organizationId }) {
 
     const pendingRenewal = await BillingPayment.findOne({
       organization: organizationId,
+      subscription: subscription._id,
       paymentType: "renewal",
       status: {
         $in: ["pending", "authorized", "cancellation_pending"],
@@ -205,6 +248,26 @@ export async function cancelOrganizationSubscription({ organizationId }) {
           );
         }
 
+        const currentPendingChange = currentSubscription.pendingChange;
+
+        const pendingChangeMatches =
+          (currentPendingChange?.billingPayment?.toString() ?? null) ===
+            (pendingChange?.billingPayment?.toString() ?? null) &&
+          (currentPendingChange?.plan?.toString() ?? null) ===
+            (pendingChange?.plan?.toString() ?? null) &&
+          (currentPendingChange?.billingInterval ?? null) ===
+            (pendingChange?.billingInterval ?? null) &&
+          (currentPendingChange?.effectiveAt?.getTime() ?? null) ===
+            (pendingChange?.effectiveAt?.getTime() ?? null);
+
+        if (!pendingChangeMatches) {
+          throw createServiceError(
+            409,
+            "UPCOMING_PLAN_CHANGED_DURING_CANCELLATION",
+            "Upcoming plan changed during cancellation. Please refresh and try again.",
+          );
+        }
+
         // Only finalize abandonment in the same transaction that
         // schedules subscription cancellation.
         if (pendingRenewal) {
@@ -238,6 +301,43 @@ export async function cancelOrganizationSubscription({ organizationId }) {
 
         currentSubscription.cancelAtPeriodEnd = true;
         currentSubscription.canceledAt = canceledAt;
+
+        // Refund a captured Upcoming Plan payment before clearing
+        // the scheduled plan change. Both updates are atomic.
+        if (capturedUpcomingPayment) {
+          const refundPayment = await BillingPayment.findOneAndUpdate(
+            {
+              _id: capturedUpcomingPayment._id,
+              organization: organizationId,
+              subscription: subscription._id,
+              plan: pendingChange.plan,
+              paymentType: "plan_change",
+              billingInterval: pendingChange.billingInterval,
+              status: "captured",
+              "reconciliation.status": "resolved",
+            },
+            {
+              $set: {
+                status: "refund_pending",
+                refundStatus: "pending",
+                refundProcessingAt: null,
+                refundManualReviewRequired: false,
+              },
+            },
+            {
+              returnDocument: "after",
+              session,
+            },
+          );
+
+          if (!refundPayment) {
+            throw createServiceError(
+              409,
+              "UPCOMING_PLAN_REFUND_RESERVATION_FAILED",
+              "Upcoming plan payment changed. Subscription cancellation was not completed.",
+            );
+          }
+        }
 
         // Cancellation takes priority over any scheduled plan change.
         currentSubscription.pendingChange = null;

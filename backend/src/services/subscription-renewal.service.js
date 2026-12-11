@@ -498,8 +498,6 @@ export async function createSubscriptionRenewal({
         await session.endSession();
       }
 
-      await heartbeat.assertOwnership();
-
       return activationResult;
     }
 

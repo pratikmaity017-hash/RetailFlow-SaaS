@@ -215,7 +215,10 @@ export async function processCancelledRenewalRefund({ billingPaymentId }) {
       idempotencyKey: `retailflow-${claimedPayment._id}`,
       notes: {
         billingPaymentId: String(claimedPayment._id),
-        reason: "Cancelled renewal checkout was captured",
+        reason:
+          claimedPayment.paymentType === "plan_change"
+            ? "Captured upcoming plan payment was cancelled"
+            : "Cancelled renewal payment was captured",
       },
     });
   } catch (error) {
@@ -375,7 +378,7 @@ export async function processRefundWebhook({ eventType, refund }) {
   }
 
   if (
-    payment.paymentType !== "renewal" ||
+    !["renewal", "plan_change"].includes(payment.paymentType) ||
     payment.amountPaise !== refund.amount ||
     payment.currency !== refund.currency
   ) {
@@ -474,7 +477,7 @@ export async function recoverPendingRenewalRefunds({ batchSize = 10 } = {}) {
 
   await BillingPayment.updateMany(
     {
-      paymentType: "renewal",
+      paymentType: { $in: ["renewal", "plan_change"] },
       status: "refund_pending",
       refundManualReviewRequired: { $ne: true },
       refundRetryCount: { $gte: MAX_REFUND_RETRIES },
@@ -494,7 +497,7 @@ export async function recoverPendingRenewalRefunds({ batchSize = 10 } = {}) {
   );
 
   const candidates = await BillingPayment.find({
-    paymentType: "renewal",
+    paymentType: { $in: ["renewal", "plan_change"] },
     status: "refund_pending",
     refundManualReviewRequired: { $ne: true },
     $and: [

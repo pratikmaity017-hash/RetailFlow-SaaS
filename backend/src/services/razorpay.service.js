@@ -278,13 +278,22 @@ export async function createRazorpayRefund({
       code: result?.error?.code,
     });
 
-    const error = new Error("Unable to create payment refund");
-    error.statusCode = response.status >= 500 ? 503 : 502;
-    error.code =
-      response.status >= 500
-        ? "PAYMENT_REFUND_OUTCOME_UNKNOWN"
-        : "PAYMENT_REFUND_CREATION_FAILED";
-    error.outcomeUnknown = response.status >= 500;
+    const outcomeUnknown = response.status === 409 || response.status >= 500;
+
+    const error = new Error(
+      outcomeUnknown
+        ? "Refund creation outcome is unknown. The same idempotent request must be retried."
+        : "Unable to create payment refund",
+    );
+
+    error.statusCode = outcomeUnknown ? 503 : 502;
+    error.code = outcomeUnknown
+      ? "PAYMENT_REFUND_OUTCOME_UNKNOWN"
+      : "PAYMENT_REFUND_CREATION_FAILED";
+
+    error.outcomeUnknown = outcomeUnknown;
+    error.cause = undefined;
+
     throw error;
   }
 
