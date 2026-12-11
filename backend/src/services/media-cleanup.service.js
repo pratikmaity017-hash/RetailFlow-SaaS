@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 import MediaAsset from "../models/media-asset.model.js";
+import Product from "../models/product.model.js";
+import ProductVariant from "../models/product-variant.model.js";
+import User from "../models/user.model.js";
 import { deleteStoredObject } from "./r2-storage.service.js";
 
 const CLEANUP_BATCH_SIZE = 50;
@@ -146,9 +149,24 @@ async function withCleanupHeartbeat(asset, token, operation) {
   }
 }
 
+async function assertAssetIsUnreferenced(assetId) {
+  const [user, product, variant] = await Promise.all([
+    User.exists({ avatar: assetId }),
+    Product.exists({ image: assetId }),
+    ProductVariant.exists({ image: assetId }),
+  ]);
+
+  if (user || product || variant) {
+    throw new Error(
+      "Media asset is still referenced by an active profile or product.",
+    );
+  }
+}
+
 async function cleanupDeletedAsset(asset, token) {
   try {
     await withCleanupHeartbeat(asset, token, async (isLeaseLost) => {
+      await assertAssetIsUnreferenced(asset._id);
       const objectKeys = new Set([
         asset.objectKey,
         ...(asset.verificationObjectKeys || []),
