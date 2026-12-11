@@ -64,7 +64,20 @@ export const updateOrganizationProfileSchema = z
 
 export const updateOrganizationSettingsSchema = z
   .object({
-    locale: z.enum(["en-IN"]).optional(),
+    locale: z
+      .string()
+      .trim()
+      .min(2, "Locale is required")
+      .max(100, "Locale cannot exceed 100 characters")
+      .refine((locale) => {
+        try {
+          return Intl.getCanonicalLocales(locale).length === 1;
+        } catch {
+          return false;
+        }
+      }, "Invalid BCP 47 locale")
+      .transform((locale) => Intl.getCanonicalLocales(locale)[0])
+      .optional(),
 
     timezone: z
       .string()
@@ -82,6 +95,11 @@ export const updateOrganizationSettingsSchema = z
           return false;
         }
       }, "Invalid IANA timezone")
+      .transform((timezone) => {
+        return new Intl.DateTimeFormat("en-US", {
+          timeZone: timezone,
+        }).resolvedOptions().timeZone;
+      })
       .optional(),
 
     dateFormat: z.enum(["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"]).optional(),
