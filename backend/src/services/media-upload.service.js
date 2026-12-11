@@ -649,13 +649,13 @@ async function attachImageTransaction({
           _id: newAsset._id,
           organization: organizationId,
           status: "uploaded",
+          $and: getUploadedAssetAvailabilityConditions(),
         },
         {
           $set: {
             status: "attached",
             expiresAt: null,
           },
-          $and: getUploadedAssetAvailabilityConditions(),
         },
         { session },
       );
@@ -837,13 +837,13 @@ export async function attachUserAvatar({
           uploadedBy: userId,
           purpose: "user_avatar",
           status: "uploaded",
+          $and: getUploadedAssetAvailabilityConditions(),
         },
         {
           $set: {
             status: "attached",
             expiresAt: null,
           },
-          $and: getUploadedAssetAvailabilityConditions(),
         },
         { session },
       );

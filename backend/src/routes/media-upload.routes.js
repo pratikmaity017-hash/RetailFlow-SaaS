@@ -34,39 +34,49 @@ const imageUploadAccess = [
 ];
 
 // Initialize Product primary image upload.
+// Product upload
 router.post(
   "/:productId/media/upload",
   ...imageUploadAccess,
+  validateParams(mediaAssetIdParamSchema, "productId"),
   validate(initializeImageUploadSchema),
   initializeProductImageUploadController,
 );
 
-// Initialize Product Variant image upload.
+// Variant upload
 router.post(
   "/:productId/variants/:variantId/media/upload",
   ...imageUploadAccess,
+  validateParams(mediaAssetIdParamSchema, "productId"),
+  validateParams(mediaAssetIdParamSchema, "variantId"),
   validate(initializeImageUploadSchema),
   initializeVariantImageUploadController,
 );
 
-// Verify uploaded Product or Variant image.
+// Verify image
 router.post(
   "/media/:mediaAssetId/verify",
   ...imageUploadAccess,
+  validateParams(mediaAssetIdParamSchema, "mediaAssetId"),
   verifyImageUploadController,
 );
 
-// Attach uploaded image to Product.
+// Attach Product image
 router.post(
   "/:productId/media/:mediaAssetId/attach",
   ...imageUploadAccess,
+  validateParams(mediaAssetIdParamSchema, "productId"),
+  validateParams(mediaAssetIdParamSchema, "mediaAssetId"),
   attachProductImageController,
 );
 
-// Attach uploaded image to Product Variant.
+// Attach Variant image
 router.post(
   "/:productId/variants/:variantId/media/:mediaAssetId/attach",
   ...imageUploadAccess,
+  validateParams(mediaAssetIdParamSchema, "productId"),
+  validateParams(mediaAssetIdParamSchema, "variantId"),
+  validateParams(mediaAssetIdParamSchema, "mediaAssetId"),
   attachVariantImageController,
 );
 
