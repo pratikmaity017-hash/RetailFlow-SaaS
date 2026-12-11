@@ -86,9 +86,18 @@ export function requireFeature(featureCode) {
         );
       }
 
+      // 6. Check whether the subscription plan is active.
+      if (!subscription.plan.isActive) {
+        throw createServiceError(
+          403,
+          "SUBSCRIPTION_PLAN_UNAVAILABLE",
+          "Your subscription plan is unavailable",
+        );
+      }
+
+      // 7. Check subscription status and actual billing period.
       const now = new Date();
 
-      // 6. Check subscription status and actual billing period.
       const isFreePlan = subscription.plan.code === "free";
 
       const hasValidPaidPeriod =
@@ -108,15 +117,6 @@ export function requireFeature(featureCode) {
           403,
           "SUBSCRIPTION_INACTIVE",
           "Your subscription is inactive or its billing period or grace period has ended",
-        );
-      }
-
-      // 7. Check whether the subscription plan is active.
-      if (!subscription.plan.isActive) {
-        throw createServiceError(
-          403,
-          "SUBSCRIPTION_PLAN_UNAVAILABLE",
-          "Your subscription plan is unavailable",
         );
       }
 

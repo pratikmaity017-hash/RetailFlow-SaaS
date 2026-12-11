@@ -1,5 +1,6 @@
 import Subscription from "../models/subscription.model.js";
 import SubscriptionPlan from "../models/subscription-plan.model.js";
+import BillingPayment from "../models/billing-payment.model.js";
 
 const GRACE_PERIOD_DAYS = 7;
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
@@ -33,8 +34,47 @@ function getConcurrencyFilter(subscription, lockCheckTime) {
     currentPeriodEnd: subscription.currentPeriodEnd,
     gracePeriodEndsAt: subscription.gracePeriodEndsAt,
     cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+
+    // Prevent lifecycle from clearing a newly-created or changed plan change.
+    "pendingChange.billingPayment":
+      subscription.pendingChange?.billingPayment || null,
+
     ...getAvailableLockFilter(lockCheckTime),
   };
+}
+
+async function hasCapturedPendingPlanChange(subscription) {
+  const pendingChange = subscription.pendingChange;
+
+  if (
+    subscription.cancelAtPeriodEnd ||
+    !pendingChange?.billingPayment ||
+    !pendingChange?.plan ||
+    !pendingChange?.effectiveAt ||
+    !subscription.currentPeriodEnd
+  ) {
+    return false;
+  }
+
+  if (
+    new Date(pendingChange.effectiveAt).getTime() !==
+    new Date(subscription.currentPeriodEnd).getTime()
+  ) {
+    return false;
+  }
+
+  const paymentExists = await BillingPayment.exists({
+    _id: pendingChange.billingPayment,
+    organization: subscription.organization,
+    subscription: subscription._id,
+    plan: pendingChange.plan,
+    paymentType: "plan_change",
+    billingInterval: pendingChange.billingInterval,
+    status: "captured",
+    "reconciliation.status": "resolved",
+  });
+
+  return Boolean(paymentExists);
 }
 
 async function moveSubscriptionToFreePlan({
@@ -135,7 +175,17 @@ export async function processSubscriptionLifecycle({
       },
     ],
   })
-    .select("_id status currentPeriodEnd gracePeriodEndsAt cancelAtPeriodEnd")
+    .select(
+      [
+        "_id",
+        "organization",
+        "status",
+        "currentPeriodEnd",
+        "gracePeriodEndsAt",
+        "cancelAtPeriodEnd",
+        "pendingChange",
+      ].join(" "),
+    )
     .sort({
       currentPeriodEnd: 1,
     })
@@ -146,6 +196,7 @@ export async function processSubscriptionLifecycle({
     checked: subscriptions.length,
     movedToPastDue: 0,
     movedToFree: 0,
+    deferredForCapturedPlanChange: 0,
     skipped: 0,
     dryRun,
   };
@@ -160,6 +211,14 @@ export async function processSubscriptionLifecycle({
         subscription.cancelAtPeriodEnd || gracePeriodEndsAt <= currentTime;
 
       if (shouldMoveToFree) {
+        const hasCapturedPlanChange =
+          await hasCapturedPendingPlanChange(subscription);
+
+        if (hasCapturedPlanChange) {
+          summary.deferredForCapturedPlanChange += 1;
+          continue;
+        }
+
         const updated = await moveSubscriptionToFreePlan({
           subscription,
           freePlanId: freePlan._id,
@@ -212,6 +271,14 @@ export async function processSubscriptionLifecycle({
 
       if (gracePeriodEndsAt > currentTime) {
         summary.skipped += 1;
+        continue;
+      }
+
+      const hasCapturedPlanChange =
+        await hasCapturedPendingPlanChange(subscription);
+
+      if (hasCapturedPlanChange) {
+        summary.deferredForCapturedPlanChange += 1;
         continue;
       }
 

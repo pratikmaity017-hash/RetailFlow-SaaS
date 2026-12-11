@@ -417,25 +417,59 @@ export async function createSubscriptionRenewal({
 
           // Activate using the already captured prepaid payment.
           // Do not create another BillingPayment or Razorpay order.
-          currentSubscription.plan = currentPendingChange.plan;
-          currentSubscription.billingInterval =
-            currentPendingChange.billingInterval;
 
-          currentSubscription.status = "active";
-          currentSubscription.currentPeriodStart = effectiveAt;
-          currentSubscription.currentPeriodEnd = nextPeriodEnd;
-          currentSubscription.nextBillingAt = nextPeriodEnd;
+          // Verify lock ownership atomically with the subscription update.
+          const activationTime = new Date();
 
-          currentSubscription.gracePeriodEndsAt = null;
-          currentSubscription.cancelAtPeriodEnd = false;
-          currentSubscription.canceledAt = null;
+          const activationUpdate = await Subscription.updateOne(
+            {
+              _id: currentSubscription._id,
+              organization: organizationId,
 
-          currentSubscription.pendingChange = null;
+              status: { $in: ["active", "past_due", "expired"] },
+              currentPeriodEnd: currentSubscription.currentPeriodEnd,
+              cancelAtPeriodEnd: { $ne: true },
 
-          currentSubscription.lastPaymentAt =
-            prepaidPayment.paidAt || new Date();
+              "pendingChange.plan": currentPendingChange.plan,
+              "pendingChange.billingInterval":
+                currentPendingChange.billingInterval,
+              "pendingChange.billingPayment":
+                currentPendingChange.billingPayment,
+              "pendingChange.effectiveAt": effectiveAt,
 
-          await currentSubscription.save({ session });
+              "billingOperationLock.token": lock.token,
+              "billingOperationLock.expiresAt": {
+                $gt: activationTime,
+              },
+            },
+            {
+              $set: {
+                plan: currentPendingChange.plan,
+                billingInterval: currentPendingChange.billingInterval,
+
+                status: "active",
+                currentPeriodStart: effectiveAt,
+                currentPeriodEnd: nextPeriodEnd,
+                nextBillingAt: nextPeriodEnd,
+
+                gracePeriodEndsAt: null,
+                cancelAtPeriodEnd: false,
+                canceledAt: null,
+
+                pendingChange: null,
+                lastPaymentAt: prepaidPayment.paidAt || activationTime,
+              },
+            },
+            { session },
+          );
+
+          if (activationUpdate.modifiedCount !== 1) {
+            throw createServiceError(
+              "Subscription state or billing lock changed during plan activation",
+              409,
+              "BILLING_OPERATION_LOCK_LOST",
+            );
+          }
 
           activationResult = {
             payment: {

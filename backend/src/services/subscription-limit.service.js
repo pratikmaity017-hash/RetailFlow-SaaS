@@ -25,6 +25,47 @@ function getLimitValue(limits, resource) {
   return limits?.[resource];
 }
 
+function assertSubscriptionAccess(subscription) {
+  if (!subscription?.plan) {
+    throw createServiceError(
+      403,
+      "SUBSCRIPTION_REQUIRED",
+      "An active subscription is required",
+    );
+  }
+
+  if (!subscription.plan.isActive) {
+    throw createServiceError(
+      403,
+      "SUBSCRIPTION_PLAN_UNAVAILABLE",
+      "Your subscription plan is unavailable",
+    );
+  }
+
+  const now = new Date();
+  const isFreePlan = subscription.plan.code === "free";
+
+  const hasValidPaidPeriod =
+    subscription.currentPeriodEnd instanceof Date &&
+    subscription.currentPeriodEnd > now;
+
+  const isActive =
+    subscription.status === "active" && (isFreePlan || hasValidPaidPeriod);
+
+  const isWithinGracePeriod =
+    subscription.status === "past_due" &&
+    subscription.gracePeriodEndsAt instanceof Date &&
+    subscription.gracePeriodEndsAt > now;
+
+  if (!isActive && !isWithinGracePeriod) {
+    throw createServiceError(
+      403,
+      "SUBSCRIPTION_INACTIVE",
+      "Your subscription is inactive or its billing period or grace period has ended",
+    );
+  }
+}
+
 async function getResourceUsage({ organizationId, resource, session }) {
   if (RESOURCE_MODELS[resource]) {
     return RESOURCE_MODELS[resource]
@@ -53,6 +94,7 @@ async function getResourceUsage({ organizationId, resource, session }) {
 
     return activeMembers + pendingInvitations;
   }
+
   throw createServiceError(
     500,
     "UNSUPPORTED_LIMIT_RESOURCE",
@@ -96,17 +138,13 @@ export async function withSubscriptionLimit({
       })
         .populate({
           path: "plan",
-          select: "entitlements.limits",
+          select: "code isActive entitlements.limits",
         })
         .session(session);
 
-      if (!subscription?.plan) {
-        throw createServiceError(
-          404,
-          "SUBSCRIPTION_NOT_FOUND",
-          "Organization subscription or its plan was not found",
-        );
-      }
+      // Apply the same subscription validity rules used by
+      // feature-entitlement.middleware.js before checking resource limits.
+      assertSubscriptionAccess(subscription);
 
       const limits = subscription.plan.entitlements?.limits;
       const limit = getLimitValue(limits, resource);
