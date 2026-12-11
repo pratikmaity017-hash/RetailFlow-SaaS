@@ -112,6 +112,73 @@ export async function cancelOrganizationSubscription({ organizationId }) {
     }
 
     if (subscription.cancelAtPeriodEnd) {
+      if (capturedUpcomingPayment) {
+        const session = await mongoose.startSession();
+
+        try {
+          await session.withTransaction(async () => {
+            const currentSubscription = await Subscription.findOne({
+              _id: subscription._id,
+              organization: organizationId,
+              status: "active",
+              cancelAtPeriodEnd: true,
+              currentPeriodEnd: subscription.currentPeriodEnd,
+              "pendingChange.billingPayment": pendingChange.billingPayment,
+              "pendingChange.plan": pendingChange.plan,
+              "pendingChange.billingInterval": pendingChange.billingInterval,
+              "pendingChange.effectiveAt": pendingChange.effectiveAt,
+            }).session(session);
+
+            if (!currentSubscription) {
+              throw createServiceError(
+                409,
+                "UPCOMING_PLAN_REFUND_RECOVERY_CONFLICT",
+                "Upcoming plan refund recovery could not verify the subscription state.",
+              );
+            }
+
+            const refundPayment = await BillingPayment.findOneAndUpdate(
+              {
+                _id: capturedUpcomingPayment._id,
+                organization: organizationId,
+                subscription: subscription._id,
+                plan: pendingChange.plan,
+                paymentType: "plan_change",
+                billingInterval: pendingChange.billingInterval,
+                status: "captured",
+                "reconciliation.status": "resolved",
+              },
+              {
+                $set: {
+                  status: "refund_pending",
+                  refundStatus: "pending",
+                  refundProcessingAt: null,
+                  refundManualReviewRequired: false,
+                },
+              },
+              {
+                returnDocument: "after",
+                session,
+              },
+            );
+
+            if (!refundPayment) {
+              throw createServiceError(
+                409,
+                "UPCOMING_PLAN_REFUND_RECOVERY_CONFLICT",
+                "Upcoming plan payment could not be reserved for refund.",
+              );
+            }
+
+            currentSubscription.pendingChange = null;
+
+            await currentSubscription.save({ session });
+          });
+        } finally {
+          await session.endSession();
+        }
+      }
+
       return {
         cancelAtPeriodEnd: true,
         canceledAt: subscription.canceledAt,

@@ -13,53 +13,110 @@ async function runPrepaidPlanActivation() {
   }
 
   activeRun = (async () => {
+    const now = new Date();
+
+    let lastEffectiveAt = null;
+    let lastSubscriptionId = null;
+
     try {
-      const dueSubscriptions = await Subscription.find({
-        "pendingChange.effectiveAt": {
-          $lte: new Date(),
-        },
+      while (true) {
+        const query = {
+          "pendingChange.effectiveAt": {
+            $lte: now,
+          },
 
-        "pendingChange.billingPayment": {
-          $exists: true,
-          $ne: null,
-        },
+          "pendingChange.billingPayment": {
+            $exists: true,
+            $ne: null,
+          },
 
-        cancelAtPeriodEnd: {
-          $ne: true,
-        },
+          cancelAtPeriodEnd: {
+            $ne: true,
+          },
 
-        status: {
-          $in: ["active", "past_due", "expired"],
-        },
-      })
-        .select("organization pendingChange.billingInterval")
-        .sort({ "pendingChange.effectiveAt": 1 })
-        .limit(BATCH_SIZE)
-        .lean();
+          status: {
+            $in: ["active", "past_due", "expired"],
+          },
 
-      for (const subscription of dueSubscriptions) {
-        try {
-          const result = await createSubscriptionRenewal({
-            organizationId: subscription.organization,
-            billingInterval: subscription.pendingChange.billingInterval,
+          // Ignore subscriptions currently locked by another operation.
+          $and: [
+            {
+              $or: [
+                {
+                  "billingOperationLock.token": null,
+                },
+                {
+                  "billingOperationLock.expiresAt": {
+                    $lte: now,
+                  },
+                },
+              ],
+            },
+          ],
+        };
+
+        // Continue after the last processed subscription.
+        if (lastEffectiveAt && lastSubscriptionId) {
+          query.$and.push({
+            $or: [
+              {
+                "pendingChange.effectiveAt": {
+                  $gt: lastEffectiveAt,
+                },
+              },
+              {
+                "pendingChange.effectiveAt": lastEffectiveAt,
+                _id: {
+                  $gt: lastSubscriptionId,
+                },
+              },
+            ],
           });
+        }
 
-          if (result.planChangeActivated) {
-            console.log(
-              "Prepaid plan activated successfully:",
+        const dueSubscriptions = await Subscription.find(query)
+          .select(
+            "_id organization pendingChange.billingInterval pendingChange.effectiveAt",
+          )
+          .sort({
+            "pendingChange.effectiveAt": 1,
+            _id: 1,
+          })
+          .limit(BATCH_SIZE)
+          .lean();
+
+        if (dueSubscriptions.length === 0) {
+          break;
+        }
+
+        for (const subscription of dueSubscriptions) {
+          // Advance the cursor even when an individual activation fails.
+          lastEffectiveAt = subscription.pendingChange.effectiveAt;
+          lastSubscriptionId = subscription._id;
+
+          try {
+            const result = await createSubscriptionRenewal({
+              organizationId: subscription.organization,
+              billingInterval: subscription.pendingChange.billingInterval,
+            });
+
+            if (result.planChangeActivated) {
+              console.log(
+                "Prepaid plan activated successfully:",
+                subscription.organization.toString(),
+              );
+            }
+          } catch (error) {
+            if (error.code === "BILLING_OPERATION_IN_PROGRESS") {
+              continue;
+            }
+
+            console.error(
+              "Prepaid plan activation failed:",
               subscription.organization.toString(),
+              error.message,
             );
           }
-        } catch (error) {
-          if (error.code === "BILLING_OPERATION_IN_PROGRESS") {
-            continue;
-          }
-
-          console.error(
-            "Prepaid plan activation failed:",
-            subscription.organization.toString(),
-            error.message,
-          );
         }
       }
     } catch (error) {

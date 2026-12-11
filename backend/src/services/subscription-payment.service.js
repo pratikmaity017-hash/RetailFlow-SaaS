@@ -362,8 +362,12 @@ function startPaymentReconciliationHeartbeat({ billingPaymentId, claimToken }) {
         );
       }
     } catch (error) {
+      // A failed heartbeat means lease ownership is uncertain.
+      // Stop further heartbeat attempts until ownership is verified.
+      leaseLost = true;
+
       console.error(
-        `[Payment Reconciliation] Heartbeat failed: ${billingPaymentId}`,
+        `[Payment Reconciliation] Heartbeat failed; lease ownership is uncertain: ${billingPaymentId}`,
         error,
       );
     } finally {
@@ -381,6 +385,37 @@ function startPaymentReconciliationHeartbeat({ billingPaymentId, claimToken }) {
 
     hasLostLease() {
       return leaseLost;
+    },
+
+    async assertOwnership() {
+      if (!leaseLost) {
+        return;
+      }
+
+      // A previous heartbeat failed. Verify ownership directly
+      // before allowing any further billing operation.
+      const now = new Date();
+
+      const ownedClaim = await BillingPayment.exists({
+        _id: billingPaymentId,
+        status: "captured",
+        "reconciliation.status": "pending",
+        "reconciliation.claimToken": claimToken,
+        "reconciliation.claimExpiresAt": { $gt: now },
+      });
+
+      if (!ownedClaim) {
+        const error = createServiceError(
+          "Payment reconciliation claim ownership could not be verified.",
+          409,
+          "PAYMENT_RECONCILIATION_CLAIM_LOST",
+        );
+
+        throw error;
+      }
+
+      // The database confirms that this worker still owns a valid lease.
+      leaseLost = false;
     },
   };
 }
@@ -1128,7 +1163,8 @@ async function activateOrHandleStaleRenewal({
       ) {
         throw error;
       }
-
+      await heartbeat.assertOwnership();
+      
       const result = await markStaleRenewalForRefund({
         billingPayment: claimedPayment,
         paymentId,
