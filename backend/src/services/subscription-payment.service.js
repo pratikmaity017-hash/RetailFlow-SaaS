@@ -46,6 +46,7 @@ const PERMANENT_RECONCILIATION_ERRORS = new Set([
   "PENDING_PLAN_CHANGE_NOT_DUE",
   "PENDING_PLAN_CHANGE_PAYMENT_MISMATCH",
   "RENEWAL_PAYMENT_PLAN_MISMATCH",
+  "AUTOPAY_SUBSCRIPTION_OPERATION_CONFLICT",
 ]);
 
 function isPermanentReconciliationError(error) {
@@ -661,6 +662,35 @@ async function activateSubscription({
           );
         }
 
+        if (
+          currentPayment.paymentSource === "autopay" &&
+          currentPayment.paymentType === "renewal"
+        ) {
+          const currentSubscription = await Subscription.findOne({
+            _id: currentPayment.subscription,
+            organization: organizationId,
+          }).session(session);
+
+          if (!currentSubscription) {
+            throw createServiceError(
+              "Organization subscription was not found",
+              404,
+              "SUBSCRIPTION_NOT_FOUND",
+            );
+          }
+
+          if (
+            currentSubscription.pendingChange ||
+            currentSubscription.cancelAtPeriodEnd
+          ) {
+            throw createServiceError(
+              "Autopay renewal conflicts with a scheduled plan change or cancellation.",
+              409,
+              "STALE_RENEWAL_PAYMENT",
+            );
+          }
+        }
+
         // Another request may have completed the activation.
         if (currentPayment.reconciliation?.status === "resolved") {
           result = {
@@ -687,6 +717,20 @@ async function activateSubscription({
             "Organization subscription was not found",
             404,
             "SUBSCRIPTION_NOT_FOUND",
+          );
+        }
+
+        // Autopay renewal must not override a scheduled cancellation
+        // or a pending plan change.
+        if (
+          currentPayment.paymentSource === "autopay" &&
+          currentPayment.paymentType === "renewal" &&
+          (subscription.pendingChange || subscription.cancelAtPeriodEnd)
+        ) {
+          throw createServiceError(
+            "Autopay renewal conflicts with a scheduled plan change or cancellation.",
+            409,
+            "STALE_RENEWAL_PAYMENT",
           );
         }
 
@@ -1876,9 +1920,10 @@ export async function processAutopayCapturedPaymentFromWebhook({
     );
   }
 
+  // Find historical mandates too. A replayed webhook must remain
+  // verifiable even after a mandate has been cancelled or replaced.
   const mandate = await SubscriptionMandate.findOne({
     razorpaySubscriptionId,
-    isCurrent: true,
   }).populate("plan", "code");
 
   if (!mandate) {
@@ -1913,6 +1958,7 @@ export async function processAutopayCapturedPaymentFromWebhook({
     providerPayment.amount !== mandate.amountPaise ||
     providerPayment.amount !== amount ||
     providerPayment.currency !== mandate.currency ||
+    providerPayment.currency !== currency ||
     providerPayment.status !== "captured" ||
     providerPayment.captured !== true
   ) {
@@ -1923,57 +1969,8 @@ export async function processAutopayCapturedPaymentFromWebhook({
     );
   }
 
-  const subscription = await Subscription.findOne({
-    _id: mandate.subscription,
-    organization: mandate.organization,
-  }).populate("plan", "code");
-
-  if (!subscription) {
-    throw createServiceError(
-      "Organization subscription was not found",
-      404,
-      "SUBSCRIPTION_NOT_FOUND",
-    );
-  }
-
-  let paymentType;
-
-  if (subscription.plan?.code === "free") {
-    if (subscription.pendingChange || subscription.cancelAtPeriodEnd) {
-      throw createServiceError(
-        "Subscription has a conflicting pending operation",
-        409,
-        "AUTOPAY_SUBSCRIPTION_OPERATION_CONFLICT",
-      );
-    }
-
-    paymentType = "initial";
-  } else {
-    paymentType = "renewal";
-
-    if (subscription.pendingChange) {
-      if (
-        String(subscription.pendingChange.plan) !== String(mandate.plan._id) ||
-        subscription.pendingChange.billingInterval !== mandate.billingInterval
-      ) {
-        throw createServiceError(
-          "Autopay mandate does not match the upcoming plan",
-          409,
-          "AUTOPAY_UPCOMING_PLAN_MISMATCH",
-        );
-      }
-    } else if (
-      String(subscription.plan._id) !== String(mandate.plan._id) ||
-      subscription.billingInterval !== mandate.billingInterval
-    ) {
-      throw createServiceError(
-        "Autopay mandate does not match the active plan",
-        409,
-        "AUTOPAY_ACTIVE_PLAN_MISMATCH",
-      );
-    }
-  }
-
+  // Look up the payment BEFORE deriving its type from the current
+  // subscription state. This makes duplicate webhook delivery idempotent.
   let billingPayment = await BillingPayment.findOne({
     $or: [{ razorpayPaymentId: paymentId }, { razorpayInvoiceId: invoiceId }],
   });
@@ -1988,7 +1985,9 @@ export async function processAutopayCapturedPaymentFromWebhook({
       billingPayment.razorpayPaymentId !== paymentId ||
       billingPayment.razorpayInvoiceId !== invoiceId ||
       billingPayment.amountPaise !== amount ||
-      billingPayment.currency !== currency
+      billingPayment.currency !== currency ||
+      billingPayment.billingInterval !== mandate.billingInterval ||
+      !["initial", "renewal"].includes(billingPayment.paymentType)
     ) {
       throw createServiceError(
         "Existing billing payment does not match this Autopay charge",
@@ -1996,7 +1995,127 @@ export async function processAutopayCapturedPaymentFromWebhook({
         "AUTOPAY_DUPLICATE_PAYMENT_MISMATCH",
       );
     }
+
+    // A successfully applied payment must never be applied again.
+    if (
+      ["resolved", "not_required"].includes(
+        billingPayment.reconciliation?.status,
+      )
+    ) {
+      return {
+        verified: true,
+        alreadyProcessed: true,
+        subscriptionActivated: true,
+        paymentId,
+        billingPaymentId: billingPayment._id,
+        reconciliationStatus: billingPayment.reconciliation.status,
+      };
+    }
+
+    if (billingPayment.status === "refunded") {
+      return {
+        verified: true,
+        subscriptionActivated: false,
+        refundRequired: false,
+        refundStatus: "refunded",
+        paymentId,
+        billingPaymentId: billingPayment._id,
+      };
+    }
+
+    if (billingPayment.status === "refund_pending") {
+      // The existing refund worker/service owns this refund.
+      // Do not try to activate the subscription again.
+      if (billingPayment.paymentType === "renewal") {
+        await processCancelledRenewalRefund({
+          billingPaymentId: billingPayment._id,
+        });
+
+        billingPayment = await BillingPayment.findById(billingPayment._id);
+      }
+
+      return {
+        verified: true,
+        subscriptionActivated: false,
+        refundRequired: billingPayment?.status !== "refunded",
+        refundStatus: billingPayment?.status || "refund_pending",
+        paymentId,
+        billingPaymentId: billingPayment?._id,
+      };
+    }
+
+    if (billingPayment.status === "cancellation_pending") {
+      throw createServiceError(
+        "Autopay payment cancellation is still being finalized. Retry later.",
+        409,
+        "AUTOPAY_PAYMENT_CANCELLATION_IN_PROGRESS",
+      );
+    }
+
+    if (!["pending", "captured"].includes(billingPayment.status)) {
+      throw createServiceError(
+        "Existing Autopay payment is not eligible for processing",
+        409,
+        "AUTOPAY_EXISTING_PAYMENT_NOT_PROCESSABLE",
+      );
+    }
+
+    // Keep the paymentType already stored in this record.
+    // Do not recalculate it from the now-changed subscription.
   } else {
+    // A new charge is accepted only from the current, eligible mandate.
+    if (
+      mandate.isCurrent !== true ||
+      !["authenticated", "active"].includes(mandate.status) ||
+      !["authenticated", "active"].includes(providerSubscription.status)
+    ) {
+      throw createServiceError(
+        "This mandate is not eligible for a new Autopay charge",
+        409,
+        "AUTOPAY_MANDATE_NOT_ELIGIBLE",
+      );
+    }
+
+    const subscription = await Subscription.findOne({
+      _id: mandate.subscription,
+      organization: mandate.organization,
+    }).populate("plan", "code");
+
+    if (!subscription) {
+      throw createServiceError(
+        "Organization subscription was not found",
+        404,
+        "SUBSCRIPTION_NOT_FOUND",
+      );
+    }
+
+    if (subscription.pendingChange || subscription.cancelAtPeriodEnd) {
+      throw createServiceError(
+        "Autopay charge conflicts with a scheduled plan change or cancellation",
+        409,
+        "STALE_RENEWAL_PAYMENT",
+      );
+    }
+
+    let paymentType;
+
+    if (subscription.plan?.code === "free") {
+      paymentType = "initial";
+    } else {
+      paymentType = "renewal";
+
+      if (
+        String(subscription.plan?._id) !== String(mandate.plan._id) ||
+        subscription.billingInterval !== mandate.billingInterval
+      ) {
+        throw createServiceError(
+          "Autopay mandate does not match the active subscription plan",
+          409,
+          "AUTOPAY_ACTIVE_PLAN_MISMATCH",
+        );
+      }
+    }
+
     try {
       billingPayment = await BillingPayment.create({
         organization: mandate.organization,
@@ -2019,6 +2138,7 @@ export async function processAutopayCapturedPaymentFromWebhook({
         throw error;
       }
 
+      // Another webhook worker may have created this exact payment.
       billingPayment = await BillingPayment.findOne({
         $or: [
           { razorpayPaymentId: paymentId },
@@ -2031,10 +2151,17 @@ export async function processAutopayCapturedPaymentFromWebhook({
       }
 
       if (
+        String(billingPayment.organization) !== String(mandate.organization) ||
+        String(billingPayment.subscription) !== String(mandate.subscription) ||
+        String(billingPayment.plan) !== String(mandate.plan._id) ||
         billingPayment.paymentSource !== "autopay" ||
+        billingPayment.razorpaySubscriptionId !== razorpaySubscriptionId ||
         billingPayment.razorpayPaymentId !== paymentId ||
         billingPayment.razorpayInvoiceId !== invoiceId ||
-        billingPayment.razorpaySubscriptionId !== razorpaySubscriptionId
+        billingPayment.amountPaise !== amount ||
+        billingPayment.currency !== currency ||
+        billingPayment.billingInterval !== mandate.billingInterval ||
+        !["initial", "renewal"].includes(billingPayment.paymentType)
       ) {
         throw createServiceError(
           "Concurrent Autopay payment creation conflict",
@@ -2042,15 +2169,61 @@ export async function processAutopayCapturedPaymentFromWebhook({
           "AUTOPAY_PAYMENT_CREATION_CONFLICT",
         );
       }
-    }
-  }
 
-  if (billingPayment.paymentType !== paymentType) {
-    throw createServiceError(
-      "Autopay payment type does not match the subscription state",
-      409,
-      "AUTOPAY_PAYMENT_TYPE_MISMATCH",
-    );
+      if (
+        ["resolved", "not_required"].includes(
+          billingPayment.reconciliation?.status,
+        )
+      ) {
+        return {
+          verified: true,
+          alreadyProcessed: true,
+          subscriptionActivated: true,
+          paymentId,
+          billingPaymentId: billingPayment._id,
+          reconciliationStatus: billingPayment.reconciliation.status,
+        };
+      }
+
+      if (billingPayment.status === "refunded") {
+        return {
+          verified: true,
+          alreadyProcessed: true,
+          subscriptionActivated: false,
+          refundRequired: false,
+          refundStatus: "refunded",
+          paymentId,
+          billingPaymentId: billingPayment._id,
+        };
+      }
+
+      if (billingPayment.status === "refund_pending") {
+        if (billingPayment.paymentType === "renewal") {
+          await processCancelledRenewalRefund({
+            billingPaymentId: billingPayment._id,
+          });
+
+          billingPayment = await BillingPayment.findById(billingPayment._id);
+        }
+
+        return {
+          verified: true,
+          subscriptionActivated: false,
+          refundRequired: billingPayment?.status !== "refunded",
+          refundStatus: billingPayment?.status || "refund_pending",
+          paymentId,
+          billingPaymentId: billingPayment?._id,
+        };
+      }
+
+      if (billingPayment.status === "cancellation_pending") {
+        throw createServiceError(
+          "Autopay payment cancellation is still being finalized. Retry later.",
+          409,
+          "AUTOPAY_PAYMENT_CANCELLATION_IN_PROGRESS",
+        );
+      }
+    }
   }
 
   return activateOrHandleStaleRenewal({

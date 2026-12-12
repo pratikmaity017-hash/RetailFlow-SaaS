@@ -280,7 +280,10 @@ billingPaymentSchema.index(
   { razorpayInvoiceId: 1 },
   {
     unique: true,
-    sparse: true,
+    partialFilterExpression: {
+      razorpayInvoiceId: { $type: "string" },
+    },
+    name: "uniq_razorpay_invoice_id",
   },
 );
 

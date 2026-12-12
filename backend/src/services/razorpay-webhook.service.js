@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import SubscriptionMandate from "../models/subscription-mandate.model.js";
 import WebhookEvent from "../models/webhook-event.model.js";
 
 import {
@@ -8,7 +9,10 @@ import {
   processAutopayCapturedPaymentFromWebhook,
 } from "./subscription-payment.service.js";
 
-import { fetchRazorpayOrderPayments } from "./razorpay.service.js";
+import {
+  fetchRazorpayOrderPayments,
+  fetchRazorpaySubscription,
+} from "./razorpay.service.js";
 import {
   processCancelledRenewalRefund,
   processRefundWebhook,
@@ -46,6 +50,131 @@ function calculateWebhookRetryDelay(retryCount) {
   const delay = WEBHOOK_RETRY_BASE_DELAY_MS * 2 ** Math.max(0, retryCount);
 
   return Math.min(delay, WEBHOOK_RETRY_MAX_DELAY_MS);
+}
+
+function unixToDate(value) {
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    return null;
+  }
+
+  return new Date(value * 1000);
+}
+
+async function syncAutopayMandateFromWebhook({ eventType, payload, eventId }) {
+  const eventPayload = payload?.payload ?? payload;
+  const eventSubscription = eventPayload?.subscription?.entity;
+
+  const razorpaySubscriptionId = eventSubscription?.id;
+
+  if (!razorpaySubscriptionId) {
+    throw createServiceError(
+      "Autopay subscription details are missing",
+      400,
+      "AUTOPAY_SUBSCRIPTION_DETAILS_MISSING",
+    );
+  }
+
+  const mandate = await SubscriptionMandate.findOne({
+    razorpaySubscriptionId,
+  });
+
+  if (!mandate) {
+    throw createServiceError(
+      "Autopay mandate was not found",
+      404,
+      "AUTOPAY_MANDATE_NOT_FOUND",
+    );
+  }
+
+  const providerSubscription = await fetchRazorpaySubscription(
+    razorpaySubscriptionId,
+  );
+
+  if (
+    providerSubscription.id !== razorpaySubscriptionId ||
+    providerSubscription.planId !== mandate.razorpayPlanId
+  ) {
+    throw createServiceError(
+      "Razorpay subscription identity does not match the local mandate",
+      409,
+      "AUTOPAY_SUBSCRIPTION_IDENTITY_MISMATCH",
+    );
+  }
+
+  const allowedStatuses = [
+    "created",
+    "authenticated",
+    "active",
+    "pending",
+    "halted",
+    "paused",
+    "cancelled",
+    "completed",
+    "expired",
+  ];
+
+  if (!allowedStatuses.includes(providerSubscription.status)) {
+    throw createServiceError(
+      "Razorpay returned an unsupported mandate status",
+      502,
+      "AUTOPAY_SUBSCRIPTION_STATUS_INVALID",
+    );
+  }
+
+  const terminalStatuses = ["cancelled", "completed", "expired"];
+
+  const eventCreatedAt = unixToDate(payload?.created_at);
+
+  const update = {
+    $set: {
+      status: providerSubscription.status,
+      isCurrent: terminalStatuses.includes(providerSubscription.status)
+        ? false
+        : mandate.isCurrent,
+      totalCount: providerSubscription.totalCount ?? mandate.totalCount,
+      paidCount: providerSubscription.paidCount ?? mandate.paidCount,
+      remainingCount:
+        providerSubscription.remainingCount ?? mandate.remainingCount,
+      startAt: unixToDate(providerSubscription.startAt),
+      chargeAt: unixToDate(providerSubscription.chargeAt),
+      currentStart: unixToDate(providerSubscription.currentStart),
+      currentEnd: unixToDate(providerSubscription.currentEnd),
+      endedAt: unixToDate(providerSubscription.endedAt),
+      lastSyncedAt: new Date(),
+      lastWebhookEventId: eventId || null,
+    },
+  };
+
+  if (eventCreatedAt) {
+    update.$max = {
+      lastWebhookEventAt: eventCreatedAt,
+    };
+  }
+
+  const query = {
+    _id: mandate._id,
+  };
+
+  if (eventCreatedAt) {
+    query.$or = [
+      { lastWebhookEventAt: null },
+      { lastWebhookEventAt: { $exists: false } },
+      { lastWebhookEventAt: { $lte: eventCreatedAt } },
+    ];
+  }
+
+  const updatedMandate = await SubscriptionMandate.findOneAndUpdate(
+    query,
+    update,
+    {
+      returnDocument: "after",
+    },
+  );
+
+  return {
+    synced: Boolean(updatedMandate),
+    status: updatedMandate?.status || mandate.status,
+  };
 }
 
 async function claimExistingWebhookEvent({ eventId, processingToken }) {
@@ -90,18 +219,37 @@ async function claimExistingWebhookEvent({ eventId, processingToken }) {
   );
 }
 
-async function processPaymentEvent(eventType, payload) {
+async function processPaymentEvent(eventType, payload, eventId) {
+  const mandateLifecycleEvents = [
+    "subscription.authenticated",
+    "subscription.activated",
+    "subscription.pending",
+    "subscription.halted",
+    "subscription.paused",
+    "subscription.resumed",
+    "subscription.cancelled",
+    "subscription.completed",
+    "subscription.updated",
+  ];
+
+  if (mandateLifecycleEvents.includes(eventType)) {
+    await syncAutopayMandateFromWebhook({
+      eventType,
+      payload,
+      eventId,
+    });
+
+    return;
+  }
+
   if (eventType === "subscription.charged") {
     const eventPayload = payload?.payload ?? payload;
 
     const subscription = eventPayload?.subscription?.entity;
     const payment = eventPayload?.payment?.entity;
-    const invoice = eventPayload?.invoice?.entity;
-
     const razorpaySubscriptionId = subscription?.id || payment?.subscription_id;
 
-    const invoiceId = invoice?.id || payment?.invoice_id;
-
+    const invoiceId = payment?.invoice_id;
     if (
       !razorpaySubscriptionId ||
       !payment?.id ||
@@ -294,7 +442,7 @@ export async function processRazorpayWebhook({ eventId, eventType, payload }) {
   const storedPayload = webhookEvent.payload;
 
   try {
-    await processPaymentEvent(storedEventType, storedPayload);
+    await processPaymentEvent(storedEventType, storedPayload, eventId);
 
     const completedEvent = await WebhookEvent.findOneAndUpdate(
       {
@@ -441,7 +589,11 @@ export async function recoverWebhookEvents({ batchSize = 10 } = {}) {
     }
 
     try {
-      await processPaymentEvent(claimedEvent.eventType, claimedEvent.payload);
+      await processPaymentEvent(
+        claimedEvent.eventType,
+        claimedEvent.payload,
+        claimedEvent.eventId,
+      );
 
       const completedEvent = await WebhookEvent.findOneAndUpdate(
         {
