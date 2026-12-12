@@ -49,6 +49,7 @@ export async function getOrganizationSubscription({ organizationId }) {
       description: plan.description,
       prices: {
         monthly: plan.prices?.monthly ?? null,
+        quarterly: plan.prices?.quarterly ?? null,
         yearly: plan.prices?.yearly ?? null,
       },
       entitlements: {

@@ -10,7 +10,7 @@ const pendingChangeSchema = new mongoose.Schema(
 
     billingInterval: {
       type: String,
-      enum: ["monthly", "yearly"],
+      enum: ["monthly", "quarterly", "yearly"],
       required: true,
     },
 
@@ -55,7 +55,7 @@ const subscriptionSchema = new mongoose.Schema(
 
     billingInterval: {
       type: String,
-      enum: ["none", "monthly", "yearly"],
+      enum: ["none", "monthly", "quarterly", "yearly"],
       default: "none",
       required: true,
     },

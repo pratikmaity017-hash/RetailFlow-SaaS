@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const createSubscriptionRenewalSchema = z
   .object({
-    billingInterval: z.enum(["monthly", "yearly"]),
+    billingInterval: z.enum(["monthly", "quarterly", "yearly"]),
   })
   .strict();
 

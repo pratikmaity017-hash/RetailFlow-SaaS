@@ -67,6 +67,11 @@ const subscriptionPlanSchema = new mongoose.Schema(
         default: null,
       },
 
+      quarterly: {
+        type: priceSchema,
+        default: null,
+      },
+
       yearly: {
         type: priceSchema,
         default: null,

@@ -13,7 +13,21 @@ export async function getAvailableSubscriptionPlans() {
     isActive: true,
   })
     .select(
-      "code name description prices.monthly.amountPaise prices.monthly.currency prices.yearly.amountPaise prices.yearly.currency entitlements.features entitlements.limits isActive sortOrder",
+      [
+        "code",
+        "name",
+        "description",
+        "prices.monthly.amountPaise",
+        "prices.monthly.currency",
+        "prices.quarterly.amountPaise",
+        "prices.quarterly.currency",
+        "prices.yearly.amountPaise",
+        "prices.yearly.currency",
+        "entitlements.features",
+        "entitlements.limits",
+        "isActive",
+        "sortOrder",
+      ].join(" "),
     )
     .sort({ sortOrder: 1, name: 1 })
     .lean();
@@ -27,6 +41,7 @@ export async function getAvailableSubscriptionPlans() {
 
       prices: {
         monthly: plan.prices?.monthly ?? null,
+        quarterly: plan.prices?.quarterly ?? null,
         yearly: plan.prices?.yearly ?? null,
       },
 

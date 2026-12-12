@@ -58,7 +58,7 @@ const billingPaymentSchema = new mongoose.Schema(
 
     billingInterval: {
       type: String,
-      enum: ["monthly", "yearly"],
+      enum: ["monthly", "quarterly", "yearly"],
       required: true,
     },
 

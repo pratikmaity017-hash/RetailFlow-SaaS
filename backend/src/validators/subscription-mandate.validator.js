@@ -10,7 +10,7 @@ export const createSubscriptionMandateSchema = z
       .max(50)
       .regex(/^[a-z0-9_-]+$/),
 
-    billingInterval: z.enum(["monthly", "yearly"]),
+    billingInterval: z.enum(["monthly", "quarterly", "yearly"]),
 
     // Must be explicitly accepted by the customer.
     consentAccepted: z.literal(true),

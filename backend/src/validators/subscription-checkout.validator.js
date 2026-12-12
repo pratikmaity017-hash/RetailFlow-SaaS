@@ -10,7 +10,7 @@ export const createSubscriptionCheckoutSchema = z
       .max(50)
       .regex(/^[a-z0-9_-]+$/),
 
-    billingInterval: z.enum(["monthly", "yearly"]),
+    billingInterval: z.enum(["monthly", "quarterly", "yearly"]),
   })
   .strict();
 

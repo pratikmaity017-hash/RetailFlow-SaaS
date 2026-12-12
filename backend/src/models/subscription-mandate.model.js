@@ -36,7 +36,7 @@ const consentSchema = new mongoose.Schema(
 
     billingInterval: {
       type: String,
-      enum: ["monthly", "yearly"],
+      enum: ["monthly", "quarterly", "yearly"],
       default: null,
     },
 
@@ -101,7 +101,7 @@ const subscriptionMandateSchema = new mongoose.Schema(
 
     billingInterval: {
       type: String,
-      enum: ["monthly", "yearly"],
+      enum: ["monthly", "quarterly", "yearly"],
       required: true,
     },
 
