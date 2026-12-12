@@ -2,12 +2,15 @@ import mongoose from "mongoose";
 
 import BillingPayment from "../models/billing-payment.model.js";
 import Subscription from "../models/subscription.model.js";
+import SubscriptionMandate from "../models/subscription-mandate.model.js";
 
 import { createServiceError } from "../utils/service-error.util.js";
 
 import {
   fetchRazorpayOrder,
   fetchRazorpayOrderPayments,
+  fetchRazorpaySubscription,
+  cancelRazorpaySubscription,
 } from "./razorpay.service.js";
 
 import {
@@ -18,6 +21,264 @@ import {
 
 const CANCELLATION_FAILURE_REASON =
   "RENEWAL_CHECKOUT_ABANDONED_BY_SUBSCRIPTION_CANCELLATION";
+
+async function cancelCurrentAutopayMandate({
+  organizationId,
+  subscriptionId,
+  heartbeat,
+}) {
+  const mandate = await SubscriptionMandate.findOne({
+    organization: organizationId,
+    subscription: subscriptionId,
+    isCurrent: true,
+  });
+
+  if (!mandate) {
+    return;
+  }
+
+  if (!mandate.razorpaySubscriptionId) {
+    throw createServiceError(
+      409,
+      "AUTOPAY_MANDATE_ID_MISSING",
+      "The current Autopay mandate cannot be verified. Cancellation requires review.",
+    );
+  }
+
+  const subscriptionIdFromProvider = mandate.razorpaySubscriptionId;
+
+  // Persist cancellation intent before contacting Razorpay.
+  await SubscriptionMandate.updateOne(
+    {
+      _id: mandate._id,
+      organization: organizationId,
+      subscription: subscriptionId,
+      isCurrent: true,
+    },
+    {
+      $set: {
+        cancellationStatus: "requested",
+        cancellationRequestedAt: mandate.cancellationRequestedAt || new Date(),
+        cancellationFailureReason: null,
+      },
+    },
+  );
+
+  await heartbeat.assertOwnership();
+
+  let providerSubscription;
+
+  try {
+    // Always reconcile provider state first.
+    // This also recovers a previous request whose response was lost.
+    providerSubscription = await fetchRazorpaySubscription(
+      subscriptionIdFromProvider,
+    );
+
+    await heartbeat.assertOwnership();
+  } catch (error) {
+    await SubscriptionMandate.updateOne(
+      { _id: mandate._id },
+      {
+        $set: {
+          cancellationStatus: "unknown",
+          cancellationFailureReason:
+            error.code || "RAZORPAY_SUBSCRIPTION_FETCH_FAILED",
+        },
+      },
+    );
+
+    throw createServiceError(
+      503,
+      "AUTOPAY_CANCELLATION_STATUS_UNKNOWN",
+      "Razorpay Autopay cancellation status could not be verified. Please retry cancellation.",
+    );
+  }
+
+  if (
+    providerSubscription.id !== subscriptionIdFromProvider ||
+    providerSubscription.planId !== mandate.razorpayPlanId
+  ) {
+    await SubscriptionMandate.updateOne(
+      { _id: mandate._id },
+      {
+        $set: {
+          cancellationStatus: "unknown",
+          cancellationFailureReason: "RAZORPAY_SUBSCRIPTION_MISMATCH",
+        },
+      },
+    );
+
+    throw createServiceError(
+      409,
+      "AUTOPAY_MANDATE_VERIFICATION_FAILED",
+      "Razorpay mandate details do not match the saved mandate.",
+    );
+  }
+
+  const providerStatus = providerSubscription.status;
+
+  // A terminal provider state means no future automatic debit is possible.
+  if (["cancelled", "completed", "expired"].includes(providerStatus)) {
+    const effectiveAt = providerSubscription.endedAt
+      ? new Date(providerSubscription.endedAt * 1000)
+      : new Date();
+
+    await SubscriptionMandate.updateOne(
+      { _id: mandate._id },
+      {
+        $set: {
+          status: providerStatus,
+          isCurrent: false,
+          cancellationStatus: "confirmed",
+          cancellationConfirmedAt: new Date(),
+          cancellationEffectiveAt: effectiveAt,
+          cancellationFailureReason: null,
+          lastSyncedAt: new Date(),
+        },
+      },
+    );
+
+    return;
+  }
+
+  // A previous cancellation request may already have been scheduled.
+  if (
+    providerSubscription.hasScheduledChanges === true &&
+    providerSubscription.changeScheduledAt
+  ) {
+    await SubscriptionMandate.updateOne(
+      { _id: mandate._id },
+      {
+        $set: {
+          cancellationStatus: "scheduled",
+          cancellationEffectiveAt: new Date(
+            providerSubscription.changeScheduledAt * 1000,
+          ),
+          cancellationFailureReason: null,
+          lastSyncedAt: new Date(),
+        },
+      },
+    );
+
+    return;
+  }
+
+  await heartbeat.assertOwnership();
+
+  let cancellationResult;
+
+  try {
+    cancellationResult = await cancelRazorpaySubscription({
+      subscriptionId: subscriptionIdFromProvider,
+      cancelAtCycleEnd: true,
+    });
+
+    await heartbeat.assertOwnership();
+  } catch (error) {
+    const outcomeUnknown = error.outcomeUnknown === true;
+
+    await SubscriptionMandate.updateOne(
+      { _id: mandate._id },
+      {
+        $set: {
+          cancellationStatus: outcomeUnknown ? "unknown" : "failed",
+          cancellationFailureReason:
+            error.code || "RAZORPAY_CANCELLATION_FAILED",
+        },
+      },
+    );
+
+    throw createServiceError(
+      outcomeUnknown ? 503 : 502,
+      outcomeUnknown
+        ? "AUTOPAY_CANCELLATION_STATUS_UNKNOWN"
+        : "AUTOPAY_CANCELLATION_FAILED",
+      outcomeUnknown
+        ? "Razorpay cancellation outcome is unknown. Retry after reconciliation."
+        : "Razorpay could not schedule Autopay cancellation. RetailFlow cancellation was not completed.",
+    );
+  }
+
+  if (
+    cancellationResult.id !== subscriptionIdFromProvider ||
+    cancellationResult.planId !== mandate.razorpayPlanId
+  ) {
+    await SubscriptionMandate.updateOne(
+      { _id: mandate._id },
+      {
+        $set: {
+          cancellationStatus: "unknown",
+          cancellationFailureReason: "RAZORPAY_CANCELLATION_RESPONSE_MISMATCH",
+        },
+      },
+    );
+
+    throw createServiceError(
+      503,
+      "AUTOPAY_CANCELLATION_STATUS_UNKNOWN",
+      "Razorpay returned an unverifiable cancellation response. Retry after reconciliation.",
+    );
+  }
+
+  if (cancellationResult.status === "cancelled") {
+    await SubscriptionMandate.updateOne(
+      { _id: mandate._id },
+      {
+        $set: {
+          status: "cancelled",
+          isCurrent: false,
+          cancellationStatus: "confirmed",
+          cancellationConfirmedAt: new Date(),
+          cancellationEffectiveAt: cancellationResult.endedAt
+            ? new Date(cancellationResult.endedAt * 1000)
+            : new Date(),
+          cancellationFailureReason: null,
+          lastSyncedAt: new Date(),
+        },
+      },
+    );
+
+    return;
+  }
+
+  if (
+    cancellationResult.hasScheduledChanges === true &&
+    cancellationResult.changeScheduledAt
+  ) {
+    await SubscriptionMandate.updateOne(
+      { _id: mandate._id },
+      {
+        $set: {
+          cancellationStatus: "scheduled",
+          cancellationEffectiveAt: new Date(
+            cancellationResult.changeScheduledAt * 1000,
+          ),
+          cancellationFailureReason: null,
+          lastSyncedAt: new Date(),
+        },
+      },
+    );
+
+    return;
+  }
+
+  await SubscriptionMandate.updateOne(
+    { _id: mandate._id },
+    {
+      $set: {
+        cancellationStatus: "unknown",
+        cancellationFailureReason: "RAZORPAY_CANCELLATION_NOT_CONFIRMED",
+      },
+    },
+  );
+
+  throw createServiceError(
+    503,
+    "AUTOPAY_CANCELLATION_NOT_CONFIRMED",
+    "Razorpay has not confirmed scheduled Autopay cancellation. RetailFlow cancellation was not completed.",
+  );
+}
 
 export async function cancelOrganizationSubscription({ organizationId }) {
   const lock = await acquireSubscriptionOperationLock({
@@ -112,6 +373,12 @@ export async function cancelOrganizationSubscription({ organizationId }) {
     }
 
     if (subscription.cancelAtPeriodEnd) {
+      await cancelCurrentAutopayMandate({
+        organizationId,
+        subscriptionId: subscription._id,
+        heartbeat,
+      });
+
       if (capturedUpcomingPayment) {
         const session = await mongoose.startSession();
 
@@ -288,6 +555,14 @@ export async function cancelOrganizationSubscription({ organizationId }) {
         );
       }
     }
+
+    await heartbeat.assertOwnership();
+
+    await cancelCurrentAutopayMandate({
+      organizationId,
+      subscriptionId: subscription._id,
+      heartbeat,
+    });
 
     await heartbeat.assertOwnership();
 

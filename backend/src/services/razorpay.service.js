@@ -735,6 +735,8 @@ export async function fetchRazorpaySubscription(subscriptionId) {
     paidCount: result.paid_count,
     remainingCount: result.remaining_count,
     shortUrl: result.short_url || null,
+    hasScheduledChanges: result.has_scheduled_changes ?? null,
+    changeScheduledAt: result.change_scheduled_at || null,
   };
 }
 
