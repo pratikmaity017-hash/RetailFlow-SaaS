@@ -150,6 +150,43 @@ const subscriptionMandateSchema = new mongoose.Schema(
       required: true,
     },
 
+    cancellationStatus: {
+      type: String,
+      enum: [
+        "none",
+        "requested",
+        "scheduled",
+        "unknown",
+        "confirmed",
+        "failed",
+      ],
+      default: "none",
+      required: true,
+      index: true,
+    },
+
+    cancellationRequestedAt: {
+      type: Date,
+      default: null,
+    },
+
+    cancellationConfirmedAt: {
+      type: Date,
+      default: null,
+    },
+
+    cancellationEffectiveAt: {
+      type: Date,
+      default: null,
+    },
+
+    cancellationFailureReason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: null,
+    },
+
     totalCount: {
       type: Number,
       min: 1,
