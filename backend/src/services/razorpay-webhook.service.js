@@ -5,6 +5,7 @@ import {
   processCapturedPaymentFromWebhook,
   processFailedPaymentFromWebhook,
   reconcileWebhookRazorpayOrder,
+  processAutopayCapturedPaymentFromWebhook,
 } from "./subscription-payment.service.js";
 
 import { fetchRazorpayOrderPayments } from "./razorpay.service.js";
@@ -90,6 +91,49 @@ async function claimExistingWebhookEvent({ eventId, processingToken }) {
 }
 
 async function processPaymentEvent(eventType, payload) {
+  if (eventType === "subscription.charged") {
+    const eventPayload = payload?.payload ?? payload;
+
+    const subscription = eventPayload?.subscription?.entity;
+    const payment = eventPayload?.payment?.entity;
+    const invoice = eventPayload?.invoice?.entity;
+
+    const razorpaySubscriptionId = subscription?.id || payment?.subscription_id;
+
+    const invoiceId = invoice?.id || payment?.invoice_id;
+
+    if (
+      !razorpaySubscriptionId ||
+      !payment?.id ||
+      !invoiceId ||
+      !Number.isSafeInteger(payment.amount) ||
+      !payment.currency
+    ) {
+      throw createServiceError(
+        "Subscription charged webhook details are incomplete",
+        400,
+        "AUTOPAY_WEBHOOK_DETAILS_MISSING",
+      );
+    }
+
+    const result = await processAutopayCapturedPaymentFromWebhook({
+      razorpaySubscriptionId,
+      paymentId: payment.id,
+      invoiceId,
+      amount: payment.amount,
+      currency: payment.currency,
+    });
+
+    if (result?.refundRequired && result.billingPaymentId) {
+      await processCancelledRenewalRefund({
+        billingPaymentId: result.billingPaymentId,
+      });
+    }
+
+    return;
+  }
+
+  // Keep all existing event handling below this point unchanged.
   if (eventType === "refund.processed" || eventType === "refund.failed") {
     const eventPayload = payload?.payload ?? payload;
     const refund = eventPayload?.refund?.entity;

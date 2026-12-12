@@ -135,6 +135,8 @@ export async function fetchRazorpayPayment(paymentId) {
     currency: result.currency,
     status: result.status,
     captured: result.captured,
+    invoiceId: result.invoice_id || null,
+    subscriptionId: result.subscription_id || null,
   };
 }
 

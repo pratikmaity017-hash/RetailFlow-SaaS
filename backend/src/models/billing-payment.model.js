@@ -30,6 +30,14 @@ const billingPaymentSchema = new mongoose.Schema(
       index: true,
     },
 
+    paymentSource: {
+      type: String,
+      enum: ["order", "autopay"],
+      default: "order",
+      required: true,
+      index: true,
+    },
+
     amountPaise: {
       type: Number,
       required: [true, "Payment amount is required"],
@@ -93,6 +101,18 @@ const billingPaymentSchema = new mongoose.Schema(
     razorpayPaymentId: {
       type: String,
       trim: true,
+    },
+
+    razorpaySubscriptionId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+
+    razorpayInvoiceId: {
+      type: String,
+      trim: true,
+      default: null,
     },
 
     razorpayRefundId: {
@@ -255,6 +275,19 @@ billingPaymentSchema.index(
     name: "payment_reconciliation_worker_idx",
   },
 );
+
+billingPaymentSchema.index(
+  { razorpayInvoiceId: 1 },
+  {
+    unique: true,
+    sparse: true,
+  },
+);
+
+billingPaymentSchema.index({
+  razorpaySubscriptionId: 1,
+  createdAt: -1,
+});
 
 const BillingPayment = mongoose.model("BillingPayment", billingPaymentSchema);
 

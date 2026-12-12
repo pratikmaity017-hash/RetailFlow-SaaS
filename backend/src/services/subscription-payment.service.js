@@ -3,12 +3,14 @@ import { randomUUID } from "node:crypto";
 
 import BillingPayment from "../models/billing-payment.model.js";
 import Subscription from "../models/subscription.model.js";
+import SubscriptionMandate from "../models/subscription-mandate.model.js";
 
 import {
   fetchRazorpayPayment,
   fetchRazorpayOrderPayments,
   fetchRazorpayOrdersByReceipt,
   fetchRazorpayOrder,
+  fetchRazorpaySubscription,
 } from "./razorpay.service.js";
 
 import { verifyRazorpayPaymentSignature } from "../utils/razorpay-signature.js";
@@ -1164,7 +1166,7 @@ async function activateOrHandleStaleRenewal({
         throw error;
       }
       await heartbeat.assertOwnership();
-      
+
       const result = await markStaleRenewalForRefund({
         billingPayment: claimedPayment,
         paymentId,
@@ -1851,4 +1853,209 @@ export async function processFailedPaymentFromWebhook({
     status: "failed",
     billingPaymentId: billingPayment._id,
   };
+}
+
+export async function processAutopayCapturedPaymentFromWebhook({
+  razorpaySubscriptionId,
+  paymentId,
+  invoiceId,
+  amount,
+  currency,
+}) {
+  if (
+    !razorpaySubscriptionId ||
+    !paymentId ||
+    !invoiceId ||
+    !Number.isSafeInteger(amount) ||
+    !currency
+  ) {
+    throw createServiceError(
+      "Autopay webhook payment details are incomplete",
+      400,
+      "AUTOPAY_WEBHOOK_PAYMENT_DETAILS_INVALID",
+    );
+  }
+
+  const mandate = await SubscriptionMandate.findOne({
+    razorpaySubscriptionId,
+    isCurrent: true,
+  }).populate("plan", "code");
+
+  if (!mandate) {
+    throw createServiceError(
+      "Autopay mandate was not found",
+      404,
+      "AUTOPAY_MANDATE_NOT_FOUND",
+    );
+  }
+
+  const [providerSubscription, providerPayment] = await Promise.all([
+    fetchRazorpaySubscription(razorpaySubscriptionId),
+    fetchRazorpayPayment(paymentId),
+  ]);
+
+  if (
+    providerSubscription.id !== razorpaySubscriptionId ||
+    providerSubscription.planId !== mandate.razorpayPlanId
+  ) {
+    throw createServiceError(
+      "Razorpay Subscription does not match the local mandate",
+      409,
+      "AUTOPAY_SUBSCRIPTION_MISMATCH",
+    );
+  }
+
+  if (
+    providerPayment.id !== paymentId ||
+    providerPayment.invoiceId !== invoiceId ||
+    (providerPayment.subscriptionId &&
+      providerPayment.subscriptionId !== razorpaySubscriptionId) ||
+    providerPayment.amount !== mandate.amountPaise ||
+    providerPayment.amount !== amount ||
+    providerPayment.currency !== mandate.currency ||
+    providerPayment.status !== "captured" ||
+    providerPayment.captured !== true
+  ) {
+    throw createServiceError(
+      "Razorpay recurring payment could not be verified",
+      409,
+      "AUTOPAY_PAYMENT_VERIFICATION_FAILED",
+    );
+  }
+
+  const subscription = await Subscription.findOne({
+    _id: mandate.subscription,
+    organization: mandate.organization,
+  }).populate("plan", "code");
+
+  if (!subscription) {
+    throw createServiceError(
+      "Organization subscription was not found",
+      404,
+      "SUBSCRIPTION_NOT_FOUND",
+    );
+  }
+
+  let paymentType;
+
+  if (subscription.plan?.code === "free") {
+    if (subscription.pendingChange || subscription.cancelAtPeriodEnd) {
+      throw createServiceError(
+        "Subscription has a conflicting pending operation",
+        409,
+        "AUTOPAY_SUBSCRIPTION_OPERATION_CONFLICT",
+      );
+    }
+
+    paymentType = "initial";
+  } else {
+    paymentType = "renewal";
+
+    if (subscription.pendingChange) {
+      if (
+        String(subscription.pendingChange.plan) !== String(mandate.plan._id) ||
+        subscription.pendingChange.billingInterval !== mandate.billingInterval
+      ) {
+        throw createServiceError(
+          "Autopay mandate does not match the upcoming plan",
+          409,
+          "AUTOPAY_UPCOMING_PLAN_MISMATCH",
+        );
+      }
+    } else if (
+      String(subscription.plan._id) !== String(mandate.plan._id) ||
+      subscription.billingInterval !== mandate.billingInterval
+    ) {
+      throw createServiceError(
+        "Autopay mandate does not match the active plan",
+        409,
+        "AUTOPAY_ACTIVE_PLAN_MISMATCH",
+      );
+    }
+  }
+
+  let billingPayment = await BillingPayment.findOne({
+    $or: [{ razorpayPaymentId: paymentId }, { razorpayInvoiceId: invoiceId }],
+  });
+
+  if (billingPayment) {
+    if (
+      String(billingPayment.organization) !== String(mandate.organization) ||
+      String(billingPayment.subscription) !== String(mandate.subscription) ||
+      String(billingPayment.plan) !== String(mandate.plan._id) ||
+      billingPayment.paymentSource !== "autopay" ||
+      billingPayment.razorpaySubscriptionId !== razorpaySubscriptionId ||
+      billingPayment.razorpayPaymentId !== paymentId ||
+      billingPayment.razorpayInvoiceId !== invoiceId ||
+      billingPayment.amountPaise !== amount ||
+      billingPayment.currency !== currency
+    ) {
+      throw createServiceError(
+        "Existing billing payment does not match this Autopay charge",
+        409,
+        "AUTOPAY_DUPLICATE_PAYMENT_MISMATCH",
+      );
+    }
+  } else {
+    try {
+      billingPayment = await BillingPayment.create({
+        organization: mandate.organization,
+        subscription: mandate.subscription,
+        plan: mandate.plan._id,
+        paymentType,
+        paymentSource: "autopay",
+        amountPaise: mandate.amountPaise,
+        currency: mandate.currency,
+        billingInterval: mandate.billingInterval,
+        status: "pending",
+        orderCreationStatus: "not_started",
+        gateway: "razorpay",
+        razorpayPaymentId: paymentId,
+        razorpaySubscriptionId,
+        razorpayInvoiceId: invoiceId,
+      });
+    } catch (error) {
+      if (error.code !== 11000) {
+        throw error;
+      }
+
+      billingPayment = await BillingPayment.findOne({
+        $or: [
+          { razorpayPaymentId: paymentId },
+          { razorpayInvoiceId: invoiceId },
+        ],
+      });
+
+      if (!billingPayment) {
+        throw error;
+      }
+
+      if (
+        billingPayment.paymentSource !== "autopay" ||
+        billingPayment.razorpayPaymentId !== paymentId ||
+        billingPayment.razorpayInvoiceId !== invoiceId ||
+        billingPayment.razorpaySubscriptionId !== razorpaySubscriptionId
+      ) {
+        throw createServiceError(
+          "Concurrent Autopay payment creation conflict",
+          409,
+          "AUTOPAY_PAYMENT_CREATION_CONFLICT",
+        );
+      }
+    }
+  }
+
+  if (billingPayment.paymentType !== paymentType) {
+    throw createServiceError(
+      "Autopay payment type does not match the subscription state",
+      409,
+      "AUTOPAY_PAYMENT_TYPE_MISMATCH",
+    );
+  }
+
+  return activateOrHandleStaleRenewal({
+    organizationId: mandate.organization,
+    billingPayment,
+    paymentId,
+  });
 }
