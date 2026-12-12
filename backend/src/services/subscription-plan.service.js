@@ -11,6 +11,9 @@ function mapToObject(value) {
 export async function getAvailableSubscriptionPlans() {
   const plans = await SubscriptionPlan.find({
     isActive: true,
+    code: {
+      $in: ["free", "starter", "pro", "enterprise"],
+    },
   })
     .select(
       [

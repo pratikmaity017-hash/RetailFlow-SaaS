@@ -48,6 +48,39 @@ function label(value) {
   return value ? String(value).replaceAll("_", " ") : "Unknown";
 }
 
+function billingIntervalLabel(interval) {
+  const labels = {
+    none: "None",
+    monthly: "Monthly",
+    quarterly: "Every 3 months",
+    yearly: "Yearly",
+  };
+
+  return labels[interval] || label(interval);
+}
+
+const PLAN_FEATURE_LABELS = {
+  product_management: "Product Management",
+  inventory_management: "Inventory Management",
+  sales_management: "Sales Management",
+  customer_management: "Customer Management",
+  supplier_management: "Supplier Management",
+  purchase_management: "Purchase Management",
+  sales_reports: "Basic Sales Reports",
+  returns_management: "Returns Management",
+  advanced_analytics: "Advanced Analytics",
+  advanced_inventory_reports: "Advanced Inventory Reports",
+  product_exchange: "Product Exchange",
+  warehouse_management: "Warehouse Management",
+};
+
+const PLAN_LIMIT_LABELS = {
+  products: "Products",
+  staff: "Staff",
+  suppliers: "Suppliers",
+  customers: "Customers",
+};
+
 function errorMessage(error, fallback) {
   return error?.response?.data?.message || error?.message || fallback;
 }
@@ -604,7 +637,9 @@ export default function SubscriptionPage() {
             <div>
               <span>Billing cycle</span>
               <strong>
-                {label(currentSubscription?.billingInterval || "none")}
+                {billingIntervalLabel(
+                  currentSubscription?.billingInterval || "none",
+                )}
               </strong>
             </div>
             <div>
@@ -687,7 +722,9 @@ export default function SubscriptionPage() {
             <strong>Upcoming plan change</strong>
             <p>
               {currentSubscription.pendingChange.plan?.name} ·{" "}
-              {label(currentSubscription.pendingChange.billingInterval)} ·
+              {billingIntervalLabel(
+                currentSubscription.pendingChange.billingInterval,
+              )}
               Effective{" "}
               {formatDate(currentSubscription.pendingChange.effectiveAt)}
             </p>
@@ -754,6 +791,17 @@ export default function SubscriptionPage() {
             >
               Monthly
             </button>
+
+            <button
+              type="button"
+              className={
+                selectedBillingInterval === "quarterly" ? "is-active" : ""
+              }
+              onClick={() => setSelectedBillingInterval("quarterly")}
+            >
+              Quarterly
+            </button>
+
             <button
               type="button"
               className={
@@ -775,6 +823,16 @@ export default function SubscriptionPage() {
                 selectedBillingInterval ||
                 isFree);
             const price = plan.selectedPrice;
+            const planFeatures = Object.entries(
+              plan.entitlements?.features || {},
+            ).filter(([code, enabled]) => enabled && PLAN_FEATURE_LABELS[code]);
+
+            const planLimits = Object.entries(
+              plan.entitlements?.limits || {},
+            ).filter(
+              ([code, value]) =>
+                PLAN_LIMIT_LABELS[code] && Number.isFinite(value),
+            );
             const hasPrice =
               isFree ||
               (typeof price?.amountPaise === "number" && price.amountPaise > 0);
@@ -815,7 +873,11 @@ export default function SubscriptionPage() {
                   {!isFree && (
                     <span>
                       /{" "}
-                      {selectedBillingInterval === "monthly" ? "month" : "year"}
+                      {selectedBillingInterval === "monthly"
+                        ? "month"
+                        : selectedBillingInterval === "quarterly"
+                          ? "3 months"
+                          : "year"}
                     </span>
                   )}
                 </div>
@@ -823,8 +885,35 @@ export default function SubscriptionPage() {
                 <div className="sub-plan-card__billing-note">
                   {selectedBillingInterval === "yearly"
                     ? "Billed annually"
-                    : "Billed monthly"}
+                    : selectedBillingInterval === "quarterly"
+                      ? "Billed every 3 months"
+                      : "Billed monthly"}
                 </div>
+
+                <div className="sub-plan-card__included">
+                  <strong>Included features</strong>
+
+                  <ul className="sub-plan-card__features">
+                    {planFeatures.map(([code]) => (
+                      <li key={code}>
+                        <span aria-hidden="true">✓</span>
+                        {PLAN_FEATURE_LABELS[code]}
+                      </li>
+                    ))}
+                  </ul>
+
+                  <strong>Usage limits</strong>
+
+                  <div className="sub-plan-card__limits">
+                    {planLimits.map(([code, value]) => (
+                      <span className="sub-plan-card__limit" key={code}>
+                        {PLAN_LIMIT_LABELS[code]}:{" "}
+                        {value.toLocaleString("en-IN")}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
                 {isCurrent ? (
                   <div className="sub-plan-card__current">
                     ✓ Your current plan

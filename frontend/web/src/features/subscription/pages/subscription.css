@@ -1316,3 +1316,58 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Subscription plan features and resource limits */
+
+.sub-plan-card__included {
+  margin: 4px 0 20px;
+}
+
+.sub-plan-card__included > strong {
+  display: block;
+  margin: 0 0 10px;
+  color: #52627b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.35px;
+}
+
+.sub-plan-card__features {
+  display: grid;
+  gap: 9px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.sub-plan-card__features li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: #64738b;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.sub-plan-card__features li span {
+  flex: 0 0 auto;
+  color: #26966b;
+  font-weight: 900;
+}
+
+.sub-plan-card__limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 18px;
+}
+
+.sub-plan-card__limit {
+  padding: 6px 9px;
+  border: 1px solid rgba(202, 215, 239, 0.85);
+  border-radius: 9px;
+  color: #536887;
+  background: rgba(239, 244, 255, 0.72);
+  font-size: 9px;
+  font-weight: 700;
+}
