@@ -737,3 +737,65 @@ export async function fetchRazorpaySubscription(subscriptionId) {
     shortUrl: result.short_url || null,
   };
 }
+
+export async function cancelRazorpaySubscription({
+  subscriptionId,
+  cancelAtCycleEnd = true,
+}) {
+  if (
+    typeof subscriptionId !== "string" ||
+    !/^sub_[A-Za-z0-9]+$/.test(subscriptionId) ||
+    typeof cancelAtCycleEnd !== "boolean"
+  ) {
+    const error = new Error(
+      "Invalid Razorpay Subscription cancellation request",
+    );
+    error.statusCode = 400;
+    error.code = "INVALID_RAZORPAY_SUBSCRIPTION_CANCELLATION";
+    throw error;
+  }
+
+  const result = await requestRazorpayJson(
+    `/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`,
+    {
+      method: "POST",
+      body: {
+        cancel_at_cycle_end: cancelAtCycleEnd,
+      },
+    },
+  );
+
+  const validStatuses = [
+    "created",
+    "authenticated",
+    "active",
+    "pending",
+    "halted",
+    "paused",
+    "cancelled",
+    "completed",
+    "expired",
+  ];
+
+  if (result?.id !== subscriptionId || !validStatuses.includes(result.status)) {
+    const error = new Error(
+      "Razorpay returned an invalid Subscription cancellation response",
+    );
+    error.statusCode = 502;
+    error.code = "RAZORPAY_SUBSCRIPTION_CANCELLATION_RESPONSE_INVALID";
+    error.outcomeUnknown = true;
+    throw error;
+  }
+
+  return {
+    id: result.id,
+    planId: result.plan_id,
+    status: result.status,
+    currentStart: result.current_start || null,
+    currentEnd: result.current_end || null,
+    endedAt: result.ended_at || null,
+    chargeAt: result.charge_at || null,
+    hasScheduledChanges: result.has_scheduled_changes ?? null,
+    changeScheduledAt: result.change_scheduled_at || null,
+  };
+}
