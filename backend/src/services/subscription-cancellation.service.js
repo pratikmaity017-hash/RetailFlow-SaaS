@@ -47,7 +47,10 @@ async function cancelCurrentAutopayMandate({
 
   const subscriptionIdFromProvider = mandate.razorpaySubscriptionId;
 
+  await heartbeat.assertOwnership();
+
   // Persist cancellation intent before contacting Razorpay.
+
   await SubscriptionMandate.updateOne(
     {
       _id: mandate._id,
@@ -69,16 +72,22 @@ async function cancelCurrentAutopayMandate({
   let providerSubscription;
 
   try {
-    // Always reconcile provider state first.
-    // This also recovers a previous request whose response was lost.
+    // Recover a previous request whose response may have been lost.
     providerSubscription = await fetchRazorpaySubscription(
       subscriptionIdFromProvider,
     );
-
-    await heartbeat.assertOwnership();
   } catch (error) {
+    // Never let a process that lost its lock modify mandate state.
+    await heartbeat.assertOwnership();
+
     await SubscriptionMandate.updateOne(
-      { _id: mandate._id },
+      {
+        _id: mandate._id,
+        organization: organizationId,
+        subscription: subscriptionId,
+        isCurrent: true,
+        cancellationStatus: "requested",
+      },
       {
         $set: {
           cancellationStatus: "unknown",
@@ -95,10 +104,14 @@ async function cancelCurrentAutopayMandate({
     );
   }
 
+  // Keep this outside the API error handler.
+  await heartbeat.assertOwnership();
+
   if (
     providerSubscription.id !== subscriptionIdFromProvider ||
     providerSubscription.planId !== mandate.razorpayPlanId
   ) {
+    await heartbeat.assertOwnership();
     await SubscriptionMandate.updateOne(
       { _id: mandate._id },
       {
@@ -123,7 +136,7 @@ async function cancelCurrentAutopayMandate({
     const effectiveAt = providerSubscription.endedAt
       ? new Date(providerSubscription.endedAt * 1000)
       : new Date();
-
+    await heartbeat.assertOwnership();
     await SubscriptionMandate.updateOne(
       { _id: mandate._id },
       {
@@ -147,6 +160,7 @@ async function cancelCurrentAutopayMandate({
     providerSubscription.hasScheduledChanges === true &&
     providerSubscription.changeScheduledAt
   ) {
+    await heartbeat.assertOwnership();
     await SubscriptionMandate.updateOne(
       { _id: mandate._id },
       {
@@ -173,13 +187,20 @@ async function cancelCurrentAutopayMandate({
       subscriptionId: subscriptionIdFromProvider,
       cancelAtCycleEnd: true,
     });
-
-    await heartbeat.assertOwnership();
   } catch (error) {
+    // Do not let a process that lost its lock modify mandate state.
+    await heartbeat.assertOwnership();
+
     const outcomeUnknown = error.outcomeUnknown === true;
 
     await SubscriptionMandate.updateOne(
-      { _id: mandate._id },
+      {
+        _id: mandate._id,
+        organization: organizationId,
+        subscription: subscriptionId,
+        isCurrent: true,
+        cancellationStatus: "requested",
+      },
       {
         $set: {
           cancellationStatus: outcomeUnknown ? "unknown" : "failed",
@@ -200,10 +221,14 @@ async function cancelCurrentAutopayMandate({
     );
   }
 
+  // Keep this outside the API error handler.
+  await heartbeat.assertOwnership();
+
   if (
     cancellationResult.id !== subscriptionIdFromProvider ||
     cancellationResult.planId !== mandate.razorpayPlanId
   ) {
+    await heartbeat.assertOwnership();
     await SubscriptionMandate.updateOne(
       { _id: mandate._id },
       {
@@ -222,6 +247,7 @@ async function cancelCurrentAutopayMandate({
   }
 
   if (cancellationResult.status === "cancelled") {
+    await heartbeat.assertOwnership();
     await SubscriptionMandate.updateOne(
       { _id: mandate._id },
       {
@@ -246,6 +272,7 @@ async function cancelCurrentAutopayMandate({
     cancellationResult.hasScheduledChanges === true &&
     cancellationResult.changeScheduledAt
   ) {
+    await heartbeat.assertOwnership();
     await SubscriptionMandate.updateOne(
       { _id: mandate._id },
       {
@@ -262,7 +289,7 @@ async function cancelCurrentAutopayMandate({
 
     return;
   }
-
+  await heartbeat.assertOwnership();
   await SubscriptionMandate.updateOne(
     { _id: mandate._id },
     {
@@ -520,6 +547,9 @@ export async function cancelOrganizationSubscription({ organizationId }) {
           order.amountPaid === 0 &&
           payments.length === 0;
       } catch (error) {
+        // Do not modify payment state after losing the operation lock.
+        await heartbeat.assertOwnership();
+
         await BillingPayment.updateOne(
           {
             _id: pendingRenewal._id,
@@ -536,6 +566,8 @@ export async function cancelOrganizationSubscription({ organizationId }) {
       }
 
       if (!safeToAbandon) {
+        await heartbeat.assertOwnership();
+
         await BillingPayment.updateOne(
           {
             _id: pendingRenewal._id,
@@ -717,6 +749,28 @@ export async function resumeOrganizationSubscription({ organizationId }) {
     await heartbeat.assertOwnership();
 
     const now = new Date();
+
+    const latestMandate = await SubscriptionMandate.findOne({
+      organization: organizationId,
+      subscription: lock.subscriptionId,
+    }).sort({ createdAt: -1 });
+
+    if (
+      latestMandate &&
+      (!latestMandate.isCurrent ||
+        latestMandate.status !== "active" ||
+        ["requested", "scheduled", "unknown", "confirmed"].includes(
+          latestMandate.cancellationStatus,
+        ))
+    ) {
+      throw createServiceError(
+        409,
+        "AUTOPAY_REAUTHORIZATION_REQUIRED",
+        "This Autopay mandate cannot be resumed. A new Autopay authorization is required before subscription renewal can continue.",
+      );
+    }
+
+    await heartbeat.assertOwnership();
 
     const updatedSubscription = await Subscription.findOneAndUpdate(
       {
