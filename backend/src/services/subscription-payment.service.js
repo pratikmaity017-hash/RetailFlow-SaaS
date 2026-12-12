@@ -159,7 +159,7 @@ async function reconcileRazorpayOrder(billingPayment) {
 }
 
 function calculatePeriodEnd(startDate, billingInterval) {
-  if (!["monthly", "yearly"].includes(billingInterval)) {
+  if (!["monthly", "quarterly", "yearly"].includes(billingInterval)) {
     throw createServiceError(
       "Invalid billing interval",
       400,
@@ -170,13 +170,16 @@ function calculatePeriodEnd(startDate, billingInterval) {
   const originalDate = new Date(startDate);
   const originalDay = originalDate.getUTCDate();
 
-  const targetYear =
-    originalDate.getUTCFullYear() + (billingInterval === "yearly" ? 1 : 0);
+  const monthOffset =
+    billingInterval === "yearly" ? 12 : billingInterval === "quarterly" ? 3 : 1;
 
-  const targetMonth =
-    originalDate.getUTCMonth() + (billingInterval === "monthly" ? 1 : 0);
-
-  const normalizedTarget = new Date(Date.UTC(targetYear, targetMonth, 1));
+  const normalizedTarget = new Date(
+    Date.UTC(
+      originalDate.getUTCFullYear(),
+      originalDate.getUTCMonth() + monthOffset,
+      1,
+    ),
+  );
 
   const lastDayOfTargetMonth = new Date(
     Date.UTC(
@@ -194,7 +197,6 @@ function calculatePeriodEnd(startDate, billingInterval) {
     normalizedTarget.getUTCMonth(),
     1,
   );
-
   endDate.setUTCDate(Math.min(originalDay, lastDayOfTargetMonth));
 
   return endDate;
@@ -758,7 +760,11 @@ async function activateSubscription({
           );
         }
 
-        if (!["monthly", "yearly"].includes(currentPayment.billingInterval)) {
+        if (
+          !["monthly", "quarterly", "yearly"].includes(
+            currentPayment.billingInterval,
+          )
+        ) {
           throw createServiceError(
             "Invalid billing interval",
             409,

@@ -43,7 +43,7 @@ export async function requestSubscriptionPlanChange({
   planCode,
   billingInterval,
 }) {
-  if (!["monthly", "yearly"].includes(billingInterval)) {
+  if (!["monthly", "quarterly", "yearly"].includes(billingInterval)) {
     throw createServiceError(
       400,
       "INVALID_BILLING_INTERVAL",

@@ -139,7 +139,7 @@ export async function createSubscriptionCheckout({
   planCode,
   billingInterval,
 }) {
-  if (!["monthly", "yearly"].includes(billingInterval)) {
+  if (!["monthly", "quarterly", "yearly"].includes(billingInterval)) {
     throw createServiceError(
       "Invalid billing interval",
       400,

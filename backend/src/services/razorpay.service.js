@@ -613,10 +613,11 @@ export async function createRazorpaySubscription({
   if (
     typeof planId !== "string" ||
     !/^plan_[A-Za-z0-9]+$/.test(planId) ||
-    !["monthly", "yearly"].includes(period) ||
+    !["monthly", "quarterly", "yearly"].includes(period) ||
     !Number.isSafeInteger(totalCount) ||
     totalCount < 1 ||
-    totalCount > (period === "monthly" ? 1200 : 100) ||
+    totalCount >
+      (period === "monthly" ? 1200 : period === "quarterly" ? 400 : 100) ||
     (startAt !== undefined &&
       (!Number.isSafeInteger(startAt) ||
         startAt <= Math.floor(Date.now() / 1000))) ||

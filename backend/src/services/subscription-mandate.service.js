@@ -3,7 +3,10 @@ import Subscription from "../models/subscription.model.js";
 import SubscriptionPlan from "../models/subscription-plan.model.js";
 import SubscriptionMandate from "../models/subscription-mandate.model.js";
 
-import { createRazorpaySubscription } from "./razorpay.service.js";
+import {
+  createRazorpaySubscription,
+  fetchRazorpayPlan,
+} from "./razorpay.service.js";
 
 function createServiceError(message, statusCode, code) {
   const error = new Error(message);
@@ -65,7 +68,7 @@ export async function createSubscriptionMandate({
   billingInterval,
   consentAccepted,
 }) {
-  if (!["monthly", "yearly"].includes(billingInterval)) {
+  if (!["monthly", "quarterly", "yearly"].includes(billingInterval)) {
     throw createServiceError(
       "Invalid billing interval",
       400,
@@ -168,6 +171,26 @@ export async function createSubscriptionMandate({
     );
   }
 
+  const providerPeriod = billingInterval === "yearly" ? "yearly" : "monthly";
+
+  const providerInterval = billingInterval === "quarterly" ? 3 : 1;
+
+  const razorpayPlan = await fetchRazorpayPlan(razorpayPlanId);
+
+  if (
+    razorpayPlan.id !== razorpayPlanId ||
+    razorpayPlan.period !== providerPeriod ||
+    razorpayPlan.interval !== providerInterval ||
+    razorpayPlan.item?.amount !== selectedPrice.amountPaise ||
+    razorpayPlan.item?.currency !== selectedPrice.currency
+  ) {
+    throw createServiceError(
+      "Razorpay Plan details do not match the selected subscription price and billing interval",
+      409,
+      "RAZORPAY_PLAN_DETAILS_MISMATCH",
+    );
+  }
+
   // Do not allow a manual checkout and Autopay checkout
   // to remain unresolved simultaneously.
   const unresolvedPayment = await BillingPayment.findOne({
@@ -213,7 +236,12 @@ export async function createSubscriptionMandate({
     );
   }
 
-  const totalCount = billingInterval === "monthly" ? 1200 : 100;
+  const totalCount =
+    billingInterval === "monthly"
+      ? 1200
+      : billingInterval === "quarterly"
+        ? 400
+        : 100;
 
   const now = new Date();
 
