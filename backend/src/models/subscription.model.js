@@ -100,11 +100,19 @@ const subscriptionSchema = new mongoose.Schema(
         type: String,
         default: null,
       },
+
       operation: {
         type: String,
-        enum: ["renewal", "cancellation", "plan_change"],
+        enum: [
+          "renewal",
+          "cancellation",
+          "plan_change",
+          "initial_checkout",
+          "autopay_mandate",
+        ],
         default: null,
       },
+
       expiresAt: {
         type: Date,
         default: null,

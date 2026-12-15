@@ -74,25 +74,123 @@ async function syncAutopayMandateFromWebhook({ eventType, payload, eventId }) {
     );
   }
 
-  const mandate = await SubscriptionMandate.findOne({
-    razorpaySubscriptionId,
-  });
-
-  if (!mandate) {
-    throw createServiceError(
-      "Autopay mandate was not found",
-      404,
-      "AUTOPAY_MANDATE_NOT_FOUND",
-    );
-  }
-
   const providerSubscription = await fetchRazorpaySubscription(
     razorpaySubscriptionId,
   );
 
+  if (providerSubscription.id !== razorpaySubscriptionId) {
+    throw createServiceError(
+      "Razorpay subscription identity does not match the webhook event",
+      409,
+      "AUTOPAY_SUBSCRIPTION_IDENTITY_MISMATCH",
+    );
+  }
+
+  let mandate = await SubscriptionMandate.findOne({
+    razorpaySubscriptionId,
+  });
+
+  if (!mandate) {
+    // The provider may have created the subscription while the API response
+    // was lost. Recover only from notes returned by Razorpay's authenticated
+    // subscription-fetch endpoint, never from unverified webhook notes.
+    const mandateId = providerSubscription.notes?.mandateId;
+    const notesOrganizationId = providerSubscription.notes?.organizationId;
+    const notesSubscriptionId = providerSubscription.notes?.subscriptionId;
+
+    if (
+      typeof mandateId !== "string" ||
+      !/^[a-f\d]{24}$/i.test(mandateId) ||
+      typeof notesOrganizationId !== "string" ||
+      !/^[a-f\d]{24}$/i.test(notesOrganizationId) ||
+      typeof notesSubscriptionId !== "string" ||
+      !/^[a-f\d]{24}$/i.test(notesSubscriptionId)
+    ) {
+      throw createServiceError(
+        "Autopay mandate recovery metadata is missing or invalid",
+        409,
+        "AUTOPAY_MANDATE_RECOVERY_METADATA_INVALID",
+      );
+    }
+
+    const unlinkedMandate = await SubscriptionMandate.findOne({
+      _id: mandateId,
+      organization: notesOrganizationId,
+      subscription: notesSubscriptionId,
+      razorpayPlanId: providerSubscription.planId,
+      isCurrent: true,
+      $or: [
+        { razorpaySubscriptionId: null },
+        { razorpaySubscriptionId: { $exists: false } },
+      ],
+    });
+
+    if (!unlinkedMandate) {
+      // Another webhook may have linked this exact provider subscription.
+      mandate = await SubscriptionMandate.findOne({
+        razorpaySubscriptionId,
+      });
+
+      if (!mandate) {
+        throw createServiceError(
+          "The local AutoPay mandate could not be safely recovered",
+          409,
+          "AUTOPAY_MANDATE_RECOVERY_CONFLICT",
+        );
+      }
+    } else {
+      try {
+        mandate = await SubscriptionMandate.findOneAndUpdate(
+          {
+            _id: unlinkedMandate._id,
+            organization: notesOrganizationId,
+            subscription: notesSubscriptionId,
+            razorpayPlanId: providerSubscription.planId,
+            isCurrent: true,
+            $or: [
+              { razorpaySubscriptionId: null },
+              { razorpaySubscriptionId: { $exists: false } },
+            ],
+          },
+          {
+            $set: {
+              razorpaySubscriptionId,
+              shortUrl: providerSubscription.shortUrl,
+              failureReason: null,
+              lastSyncedAt: new Date(),
+            },
+          },
+          { returnDocument: "after" },
+        );
+
+        if (!mandate) {
+          mandate = await SubscriptionMandate.findOne({
+            razorpaySubscriptionId,
+          });
+        }
+      } catch (error) {
+        if (error.code !== 11000) {
+          throw error;
+        }
+
+        mandate = await SubscriptionMandate.findOne({
+          razorpaySubscriptionId,
+        });
+      }
+
+      if (!mandate) {
+        throw createServiceError(
+          "The provider subscription could not be linked to its local mandate",
+          409,
+          "AUTOPAY_MANDATE_RECOVERY_CONFLICT",
+        );
+      }
+    }
+  }
+
   if (
-    providerSubscription.id !== razorpaySubscriptionId ||
-    providerSubscription.planId !== mandate.razorpayPlanId
+    mandate.razorpaySubscriptionId !== razorpaySubscriptionId ||
+    mandate.razorpayPlanId !== providerSubscription.planId
   ) {
     throw createServiceError(
       "Razorpay subscription identity does not match the local mandate",

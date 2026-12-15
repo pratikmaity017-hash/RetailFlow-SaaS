@@ -1,6 +1,7 @@
 import BillingPayment from "../models/billing-payment.model.js";
 import Subscription from "../models/subscription.model.js";
 import SubscriptionPlan from "../models/subscription-plan.model.js";
+import SubscriptionMandate from "../models/subscription-mandate.model.js";
 
 import { env } from "../config/env.js";
 import {
@@ -8,6 +9,11 @@ import {
   fetchRazorpayOrdersByReceipt,
 } from "./razorpay.service.js";
 import { createLifecycleSafeBillingPayment } from "../utils/create-lifecycle-safe-billing-payment.util.js";
+import {
+  acquireSubscriptionOperationLock,
+  startSubscriptionOperationLockHeartbeat,
+  releaseSubscriptionOperationLock,
+} from "../utils/subscription-operation-lock.util.js";
 
 function createServiceError(message, statusCode, code) {
   const error = new Error(message);
@@ -134,10 +140,11 @@ function buildCheckout({ billingPayment, plan }) {
   };
 }
 
-export async function createSubscriptionCheckout({
+async function createSubscriptionCheckoutWithLock({
   organizationId,
   planCode,
   billingInterval,
+  heartbeat,
 }) {
   if (!["monthly", "quarterly", "yearly"].includes(billingInterval)) {
     throw createServiceError(
@@ -207,6 +214,19 @@ export async function createSubscriptionCheckout({
       "Selected plan price is not configured",
       400,
       "PLAN_PRICE_NOT_CONFIGURED",
+    );
+  }
+
+  const currentMandate = await SubscriptionMandate.findOne({
+    subscription: subscription._id,
+    isCurrent: true,
+  }).select("_id status");
+
+  if (currentMandate) {
+    throw createServiceError(
+      "A current AutoPay mandate exists. Resolve or cancel it before starting a one-time checkout.",
+      409,
+      "CURRENT_AUTOPAY_MANDATE_EXISTS",
     );
   }
 
@@ -300,6 +320,7 @@ export async function createSubscriptionCheckout({
   let razorpayOrder;
 
   try {
+    await heartbeat.assertOwnership();
     razorpayOrder = await createRazorpayOrder({
       amountPaise: billingPayment.amountPaise,
       currency: billingPayment.currency,
@@ -388,4 +409,23 @@ export async function createSubscriptionCheckout({
     billingPayment: savedPayment,
     plan: requestedPlan,
   });
+}
+
+export async function createSubscriptionCheckout(input) {
+  const lock = await acquireSubscriptionOperationLock({
+    organizationId: input.organizationId,
+    operation: "initial_checkout",
+  });
+
+  const heartbeat = startSubscriptionOperationLockHeartbeat(lock);
+
+  try {
+    await heartbeat.assertOwnership();
+    const result = await createSubscriptionCheckoutWithLock({ ...input, heartbeat });
+    await heartbeat.assertOwnership();
+    return result;
+  } finally {
+    heartbeat.stop();
+    await releaseSubscriptionOperationLock(lock);
+  }
 }

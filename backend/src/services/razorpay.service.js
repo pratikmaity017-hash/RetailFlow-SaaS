@@ -725,6 +725,7 @@ export async function fetchRazorpaySubscription(subscriptionId) {
   return {
     id: result.id,
     planId: result.plan_id,
+    notes: result.notes && typeof result.notes === "object" ? result.notes : {},
     customerId: result.customer_id || null,
     status: result.status,
     startAt: result.start_at || null,

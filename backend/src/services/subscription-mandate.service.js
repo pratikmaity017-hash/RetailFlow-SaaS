@@ -7,6 +7,11 @@ import {
   createRazorpaySubscription,
   fetchRazorpayPlan,
 } from "./razorpay.service.js";
+import {
+  acquireSubscriptionOperationLock,
+  startSubscriptionOperationLockHeartbeat,
+  releaseSubscriptionOperationLock,
+} from "../utils/subscription-operation-lock.util.js";
 
 function createServiceError(message, statusCode, code) {
   const error = new Error(message);
@@ -62,11 +67,12 @@ function buildMandateResponse(mandate) {
   };
 }
 
-export async function createSubscriptionMandate({
+async function createSubscriptionMandateWithLock({
   organizationId,
   planCode,
   billingInterval,
   consentAccepted,
+  heartbeat,
 }) {
   if (!["monthly", "quarterly", "yearly"].includes(billingInterval)) {
     throw createServiceError(
@@ -266,6 +272,7 @@ export async function createSubscriptionMandate({
       totalCount,
       paidCount: 0,
       remainingCount: totalCount,
+      expireBy: new Date(expireBy * 1000),
 
       consent: {
         accepted: true,
@@ -292,6 +299,7 @@ export async function createSubscriptionMandate({
   let razorpaySubscription;
 
   try {
+    await heartbeat.assertOwnership();
     razorpaySubscription = await createRazorpaySubscription({
       planId: razorpayPlanId,
       period: billingInterval,
@@ -408,4 +416,23 @@ export async function createSubscriptionMandate({
   }
 
   return buildMandateResponse(updatedMandate);
+}
+
+export async function createSubscriptionMandate(input) {
+  const lock = await acquireSubscriptionOperationLock({
+    organizationId: input.organizationId,
+    operation: "autopay_mandate",
+  });
+
+  const heartbeat = startSubscriptionOperationLockHeartbeat(lock);
+
+  try {
+    await heartbeat.assertOwnership();
+    const result = await createSubscriptionMandateWithLock({ ...input, heartbeat });
+    await heartbeat.assertOwnership();
+    return result;
+  } finally {
+    heartbeat.stop();
+    await releaseSubscriptionOperationLock(lock);
+  }
 }
