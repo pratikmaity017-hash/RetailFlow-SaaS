@@ -20,6 +20,7 @@ function PublicHeader() {
       </Link>
 
       <nav className="public-nav">
+        <Link to="/pricing">Pricing</Link>
         <Link to="/privacy">Privacy</Link>
         <Link to="/terms">Terms</Link>
         <Link to="/login" className="public-login-link">
@@ -58,7 +59,7 @@ function PublicFooter() {
   );
 }
 
-function PublicLayout({ children }) {
+export function PublicLayout({ children }) {
   return (
     <div className="public-site">
       <PublicHeader />

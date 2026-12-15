@@ -750,28 +750,9 @@ export async function resumeOrganizationSubscription({ organizationId }) {
 
     const now = new Date();
 
-    const latestMandate = await SubscriptionMandate.findOne({
-      organization: organizationId,
-      subscription: lock.subscriptionId,
-    }).sort({ createdAt: -1 });
-
-    if (
-      latestMandate &&
-      (!latestMandate.isCurrent ||
-        latestMandate.status !== "active" ||
-        ["requested", "scheduled", "unknown", "confirmed"].includes(
-          latestMandate.cancellationStatus,
-        ))
-    ) {
-      throw createServiceError(
-        409,
-        "AUTOPAY_REAUTHORIZATION_REQUIRED",
-        "This Autopay mandate cannot be resumed. A new Autopay authorization is required before subscription renewal can continue.",
-      );
-    }
-
-    await heartbeat.assertOwnership();
-
+    // AutoPay is currently disabled.
+    // Resuming a subscription only reverses the scheduled cancellation.
+    // It does not reactivate or create any Razorpay mandate.
     const updatedSubscription = await Subscription.findOneAndUpdate(
       {
         _id: lock.subscriptionId,

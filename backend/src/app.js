@@ -28,6 +28,7 @@ import auditLogRoutes from "./routes/audit-log.routes.js";
 import internalProfitReportingRoutes from "./routes/internal-profit-reporting.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
 import invitationNotificationRoutes from "./routes/invitation-notification.routes.js";
+import publicSubscriptionPlanRoutes from "./routes/public-subscription-plan.routes.js";
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -91,6 +92,7 @@ app.use(
 );
 
 app.use(healthRoute);
+app.use("/api/public/subscription-plans", publicSubscriptionPlanRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/lifecycle", lifecycleRoutes);
 app.use("/api/organizations", organizationRoutes);
