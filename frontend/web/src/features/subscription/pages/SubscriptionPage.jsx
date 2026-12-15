@@ -209,6 +209,8 @@ export default function SubscriptionPage() {
   const [processingPlanCode, setProcessingPlanCode] = useState("");
   const [selectedBillingInterval, setSelectedBillingInterval] =
     useState("monthly");
+  const [selectedPlanIndex, setSelectedPlanIndex] = useState(1);
+  const [expandedPlanFeatures, setExpandedPlanFeatures] = useState({});
   const [pendingRecoveryOrderId, setPendingRecoveryOrderId] = useState("");
   const [toast, setToast] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
@@ -543,6 +545,26 @@ export default function SubscriptionPage() {
       })),
     [plans, selectedBillingInterval],
   );
+
+  useEffect(() => {
+    if (selectedPlans.length === 0) {
+      setSelectedPlanIndex(0);
+      return;
+    }
+
+    setSelectedPlanIndex((current) =>
+      Math.min(current, selectedPlans.length - 1),
+    );
+  }, [selectedPlans.length]);
+
+  const navigatePlan = (direction) => {
+    if (selectedPlans.length <= 1) return;
+
+    setSelectedPlanIndex(
+      (current) =>
+        (current + direction + selectedPlans.length) % selectedPlans.length,
+    );
+  };
 
   if (loading) {
     return (
@@ -970,167 +992,265 @@ export default function SubscriptionPage() {
               </div>
             </div>
 
-            <div className="sub-plans-grid">
-              {selectedPlans.map((plan, index) => {
-                const isFree = plan.code === "free";
-                const isCurrent =
-                  currentPlan?.code === plan.code &&
-                  (currentSubscription?.billingInterval ===
-                    selectedBillingInterval ||
-                    isFree);
-                const price = plan.selectedPrice;
-                const planFeatures = Object.entries(
-                  plan.entitlements?.features || {},
-                ).filter(
-                  ([code, enabled]) => enabled && PLAN_FEATURE_LABELS[code],
-                );
+            <div className="sub-plans-carousel">
+              <button
+                type="button"
+                className="sub-carousel-arrow sub-carousel-arrow--left"
+                onClick={() => navigatePlan(-1)}
+                disabled={selectedPlans.length <= 1}
+                aria-label="Previous plan"
+              >
+                ‹
+              </button>
 
-                const planLimits = Object.entries(
-                  plan.entitlements?.limits || {},
-                ).filter(
-                  ([code, value]) =>
-                    PLAN_LIMIT_LABELS[code] && Number.isFinite(value),
-                );
-                const hasPrice =
-                  isFree ||
-                  (typeof price?.amountPaise === "number" &&
-                    price.amountPaise > 0);
-                const canChange =
-                  isOwner &&
-                  plan.isActive &&
-                  !isFree &&
-                  hasPrice &&
-                  !isCurrent &&
-                  !cancellationScheduled &&
-                  !currentSubscription?.pendingChange;
-                return (
-                  <article
-                    className={`sub-plan-card ${index === 1 ? "sub-plan-card--featured" : ""}`}
-                    key={plan.id}
-                  >
-                    {index === 1 && (
-                      <span className="sub-plan-card__ribbon">
-                        POPULAR CHOICE
-                      </span>
-                    )}
-                    <div className="sub-plan-card__head">
-                      <span className="sub-plan-card__code">
-                        {label(plan.code)}
-                      </span>
-                      <span
-                        className={`sub-plan-card__availability ${plan.isActive ? "is-active" : ""}`}
-                      >
-                        {plan.isActive ? "Available" : "Unavailable"}
-                      </span>
-                    </div>
-                    <h3>{plan.name}</h3>
-                    <p className="sub-plan-card__description">
-                      {plan.description}
-                    </p>
-                    <div className="sub-plan-card__price">
-                      <strong>
-                        {isFree
-                          ? "Free"
-                          : formatPrice(price?.amountPaise, price?.currency)}
-                      </strong>
-                      {!isFree && (
-                        <span>
-                          /{" "}
-                          {selectedBillingInterval === "monthly"
-                            ? "month"
-                            : selectedBillingInterval === "quarterly"
-                              ? "3 months"
-                              : "year"}
+              <div className="sub-plans-grid">
+                {selectedPlans.map((plan, index) => {
+                  const isFree = plan.code === "free";
+                  const isCurrent =
+                    currentPlan?.code === plan.code &&
+                    (currentSubscription?.billingInterval ===
+                      selectedBillingInterval ||
+                      isFree);
+                  const price = plan.selectedPrice;
+
+                  const planFeatures = Object.entries(
+                    plan.entitlements?.features || {},
+                  ).filter(
+                    ([code, enabled]) => enabled && PLAN_FEATURE_LABELS[code],
+                  );
+
+                  const isFeaturesExpanded = Boolean(
+                    expandedPlanFeatures[plan.code],
+                  );
+
+                  const visiblePlanFeatures = isFeaturesExpanded
+                    ? planFeatures
+                    : planFeatures.slice(0, 4);
+
+                  const planLimits = Object.entries(
+                    plan.entitlements?.limits || {},
+                  ).filter(
+                    ([code, value]) =>
+                      PLAN_LIMIT_LABELS[code] && Number.isFinite(value),
+                  );
+
+                  const hasPrice =
+                    isFree ||
+                    (typeof price?.amountPaise === "number" &&
+                      price.amountPaise > 0);
+
+                  const canChange =
+                    isOwner &&
+                    plan.isActive &&
+                    !isFree &&
+                    hasPrice &&
+                    !isCurrent &&
+                    !cancellationScheduled &&
+                    !currentSubscription?.pendingChange;
+
+                  const planCount = selectedPlans.length;
+
+                  const offset =
+                    planCount > 0
+                      ? (index - selectedPlanIndex + planCount) % planCount
+                      : 0;
+
+                  const position =
+                    planCount === 0
+                      ? "hidden"
+                      : offset === 0
+                        ? "center"
+                        : offset === 1
+                          ? "right"
+                          : offset === planCount - 1
+                            ? "left"
+                            : "hidden";
+
+                  return (
+                    <article
+                      key={plan.id}
+                      className={`sub-plan-card sub-plan-card--${position} ${
+                        index === 1 ? "sub-plan-card--featured" : ""
+                      }`}
+                      onClick={() => {
+                        if (position !== "center") {
+                          setSelectedPlanIndex(index);
+                        }
+                      }}
+                      aria-hidden={position === "hidden"}
+                    >
+                      {index === 1 && (
+                        <span className="sub-plan-card__ribbon">
+                          POPULAR CHOICE
                         </span>
                       )}
-                    </div>
-                    <div className="sub-plan-card__divider" />
-                    <div className="sub-plan-card__billing-note">
-                      {selectedBillingInterval === "yearly"
-                        ? "Billed annually"
-                        : selectedBillingInterval === "quarterly"
-                          ? "Billed every 3 months"
-                          : "Billed monthly"}
-                    </div>
 
-                    <div className="sub-plan-card__included">
-                      <strong>Included features</strong>
-
-                      <ul className="sub-plan-card__features">
-                        {planFeatures.map(([code]) => (
-                          <li key={code}>
-                            <span aria-hidden="true">✓</span>
-                            {PLAN_FEATURE_LABELS[code]}
-                          </li>
-                        ))}
-                      </ul>
-
-                      <strong>Usage limits</strong>
-
-                      <div className="sub-plan-card__limits">
-                        {planLimits.map(([code, value]) => (
-                          <span className="sub-plan-card__limit" key={code}>
-                            {PLAN_LIMIT_LABELS[code]}:{" "}
-                            {value.toLocaleString("en-IN")}
-                          </span>
-                        ))}
+                      <div className="sub-plan-card__head">
+                        <span className="sub-plan-card__code">
+                          {label(plan.code)}
+                        </span>
+                        <span
+                          className={`sub-plan-card__availability ${
+                            plan.isActive ? "is-active" : ""
+                          }`}
+                        >
+                          {plan.isActive ? "Available" : "Unavailable"}
+                        </span>
                       </div>
-                    </div>
 
-                    {isCurrent ? (
-                      <div className="sub-plan-card__current">
-                        ✓ Your current plan
-                      </div>
-                    ) : isOwner && !isFree ? (
-                      <button
-                        type="button"
-                        className={`sub-button ${index === 1 ? "sub-button--primary" : "sub-button--outline"}`}
-                        disabled={!canChange || actionLoading}
-                        onClick={() => {
-                          if (isPaidPlan) {
-                            askConfirmation({
-                              title: `Schedule ${plan.name}?`,
-                              message: `Your plan will change to ${plan.name} (${selectedBillingInterval}) at the end of your current billing period. Your current plan remains active until then.`,
-                              confirmLabel: "Confirm plan change",
-                              onConfirm: () => handleChangePlan(plan),
-                            });
-                          } else {
-                            askConfirmation({
-                              title: `Continue to ${plan.name}?`,
-                              message: `You'll be redirected to Razorpay's secure checkout to pay ${formatPrice(price?.amountPaise, price?.currency)} for the ${selectedBillingInterval} plan.`,
-                              confirmLabel: "Continue to checkout",
-                              onConfirm: () => {
-                                setConfirmation(null);
-                                handleUpgradePlan(plan);
-                              },
-                            });
-                          }
-                        }}
-                      >
-                        {processingPlanCode === plan.code
-                          ? "Processing…"
-                          : isPaidPlan
-                            ? "Change plan"
-                            : "Upgrade plan"}
-                      </button>
-                    ) : !isOwner && !isFree ? (
-                      <p className="sub-plan-card__owner-note">
-                        Ask your organization owner to change plans.
+                      <h3>{plan.name}</h3>
+
+                      <p className="sub-plan-card__description">
+                        {plan.description}
                       </p>
-                    ) : (
-                      <span className="sub-plan-card__free-note">
-                        Included as the starter option
-                      </span>
-                    )}
 
-                    {!hasPrice && !isFree && (
-                      <span className="sub-plan-card__owner-note">
-                        Pricing is not configured for this billing cycle.
-                      </span>
-                    )}
-                  </article>
-                );
-              })}
+                      <div className="sub-plan-card__price">
+                        <strong>
+                          {isFree
+                            ? "Free"
+                            : formatPrice(price?.amountPaise, price?.currency)}
+                        </strong>
+
+                        {!isFree && (
+                          <span>
+                            /{" "}
+                            {selectedBillingInterval === "monthly"
+                              ? "month"
+                              : selectedBillingInterval === "quarterly"
+                                ? "3 months"
+                                : "year"}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="sub-plan-card__divider" />
+
+                      <div className="sub-plan-card__billing-note">
+                        {selectedBillingInterval === "yearly"
+                          ? "Billed annually"
+                          : selectedBillingInterval === "quarterly"
+                            ? "Billed every 3 months"
+                            : "Billed monthly"}
+                      </div>
+
+                      <div className="sub-plan-card__included">
+                        <strong>Included features</strong>
+
+                        <ul className="sub-plan-card__features">
+                          {visiblePlanFeatures.map(([code]) => (
+                            <li key={code}>
+                              <span aria-hidden="true">✓</span>
+                              {PLAN_FEATURE_LABELS[code]}
+                            </li>
+                          ))}
+                        </ul>
+
+                        {planFeatures.length > 4 && (
+                          <button
+                            type="button"
+                            className="sub-plan-card__features-toggle"
+                            aria-expanded={isFeaturesExpanded}
+                            onClick={(event) => {
+                              event.stopPropagation();
+
+                              setExpandedPlanFeatures((current) => ({
+                                ...current,
+                                [plan.code]: !current[plan.code],
+                              }));
+                            }}
+                          >
+                            {isFeaturesExpanded
+                              ? "Show less"
+                              : `Show all ${planFeatures.length} features`}
+                            <span aria-hidden="true">
+                              {isFeaturesExpanded ? "↑" : "↓"}
+                            </span>
+                          </button>
+                        )}
+
+                        <strong>Usage limits</strong>
+
+                        <div className="sub-plan-card__limits">
+                          {planLimits.map(([code, value]) => (
+                            <span className="sub-plan-card__limit" key={code}>
+                              {PLAN_LIMIT_LABELS[code]}:{" "}
+                              {value.toLocaleString("en-IN")}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      {isCurrent ? (
+                        <div className="sub-plan-card__current">
+                          ✓ Your current plan
+                        </div>
+                      ) : isOwner && !isFree ? (
+                        <button
+                          type="button"
+                          className={`sub-button ${
+                            index === 1
+                              ? "sub-button--primary"
+                              : "sub-button--outline"
+                          }`}
+                          disabled={!canChange || actionLoading}
+                          onClick={(event) => {
+                            event.stopPropagation();
+
+                            if (isPaidPlan) {
+                              askConfirmation({
+                                title: `Schedule ${plan.name}?`,
+                                message: `Your plan will change to ${plan.name} (${selectedBillingInterval}) at the end of your current billing period. Your current plan remains active until then.`,
+                                confirmLabel: "Confirm plan change",
+                                onConfirm: () => handleChangePlan(plan),
+                              });
+                            } else {
+                              askConfirmation({
+                                title: `Continue to ${plan.name}?`,
+                                message: `You'll be redirected to Razorpay's secure checkout to pay ${formatPrice(price?.amountPaise, price?.currency)} for the ${selectedBillingInterval} plan.`,
+                                confirmLabel: "Continue to checkout",
+                                onConfirm: () => {
+                                  setConfirmation(null);
+                                  handleUpgradePlan(plan);
+                                },
+                              });
+                            }
+                          }}
+                        >
+                          {processingPlanCode === plan.code
+                            ? "Processing…"
+                            : isPaidPlan
+                              ? "Change plan"
+                              : "Upgrade plan"}
+                        </button>
+                      ) : !isOwner && !isFree ? (
+                        <p className="sub-plan-card__owner-note">
+                          Ask your organization owner to change plans.
+                        </p>
+                      ) : (
+                        <span className="sub-plan-card__free-note">
+                          Included as the starter option
+                        </span>
+                      )}
+
+                      {!hasPrice && !isFree && (
+                        <span className="sub-plan-card__owner-note">
+                          Pricing is not configured for this billing cycle.
+                        </span>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                className="sub-carousel-arrow sub-carousel-arrow--right"
+                onClick={() => navigatePlan(1)}
+                disabled={selectedPlans.length <= 1}
+                aria-label="Next plan"
+              >
+                ›
+              </button>
             </div>
           </section>
         )}

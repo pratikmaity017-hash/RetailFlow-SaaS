@@ -1806,3 +1806,657 @@
     font-size: 22px;
   }
 }
+
+/* =========================================================
+   RetailFlow — Premium 3D Subscription Plan Carousel
+========================================================= */
+
+.sub-plans-carousel {
+  position: relative;
+  width: 100%;
+  min-height: 680px;
+  padding: 38px 0 55px;
+  perspective: 1400px;
+  overflow: visible;
+}
+
+.sub-plans-grid {
+  position: relative;
+  display: block !important;
+  width: 100%;
+  min-height: 590px;
+  height: auto;
+  padding: 0;
+  overflow: visible;
+  transform-style: preserve-3d;
+}
+
+/* Shared card layout */
+
+.sub-plans-carousel .sub-plan-card {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+
+  width: min(390px, 36%);
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+
+  padding: 25px;
+  overflow: hidden;
+
+  opacity: 1;
+  visibility: visible;
+  filter: none !important;
+
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+
+  transform-origin: center center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+
+  will-change: left, transform, opacity;
+
+  transition:
+    left 650ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 650ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 450ms ease,
+    box-shadow 450ms ease,
+    border-color 450ms ease;
+}
+
+/* Center card */
+
+.sub-plans-carousel .sub-plan-card--center {
+  top: 5px;
+  left: 50%;
+  z-index: 5;
+
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+
+  transform: translateX(-50%) translateY(-13px) scale(1.035);
+
+  box-shadow:
+    0 28px 65px rgba(36, 55, 91, 0.17),
+    0 8px 20px rgba(49, 91, 180, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+/* Left card */
+
+.sub-plans-carousel .sub-plan-card--left {
+  top: 15px;
+  left: 17%;
+  z-index: 2;
+
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+
+  transform: translateX(-50%) translateY(10px) scale(0.91);
+
+  box-shadow:
+    0 17px 38px rgba(36, 55, 91, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+/* Right card */
+
+.sub-plans-carousel .sub-plan-card--right {
+  top: 15px;
+  left: 83%;
+  z-index: 2;
+
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+
+  transform: translateX(-50%) translateY(10px) scale(0.91);
+
+  box-shadow:
+    0 17px 38px rgba(36, 55, 91, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+/* Keep hover from overriding carousel positioning */
+
+.sub-plans-carousel .sub-plan-card--center:hover {
+  transform: translateX(-50%) translateY(-13px) scale(1.035);
+}
+
+.sub-plans-carousel .sub-plan-card--left:hover {
+  transform: translateX(-50%) translateY(10px) scale(0.91);
+}
+
+.sub-plans-carousel .sub-plan-card--right:hover {
+  transform: translateX(-50%) translateY(10px) scale(0.91);
+}
+
+/* Hidden cards */
+
+.sub-plans-carousel .sub-plan-card--hidden {
+  left: 50%;
+  z-index: 0;
+
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+
+  transform: translateX(-50%) translateY(25px) scale(0.75);
+}
+
+/* Card content must remain fully visible */
+
+.sub-plans-carousel .sub-plan-card__included {
+  max-height: none !important;
+  height: auto;
+  overflow: visible !important;
+  padding-right: 0;
+  margin-bottom: 22px;
+}
+
+.sub-plans-carousel .sub-plan-card__features,
+.sub-plans-carousel .sub-plan-card__limits {
+  max-height: none;
+  overflow: visible;
+}
+
+.sub-plans-carousel .sub-plan-card__features {
+  margin-bottom: 20px;
+}
+
+.sub-plans-carousel .sub-plan-card__limits {
+  margin-bottom: 20px;
+}
+
+/* Keep CTA after the content */
+
+.sub-plans-carousel .sub-plan-card .sub-button,
+.sub-plans-carousel .sub-plan-card__current,
+.sub-plans-carousel .sub-plan-card__owner-note,
+.sub-plans-carousel .sub-plan-card__free-note {
+  flex-shrink: 0;
+}
+
+/* Carousel arrows */
+
+.sub-carousel-arrow {
+  position: absolute;
+  top: 46%;
+  z-index: 10;
+
+  display: grid;
+  place-items: center;
+
+  width: 44px;
+  height: 44px;
+
+  border: 1px solid rgba(190, 205, 233, 0.9);
+  border-radius: 50%;
+
+  color: #4165b6;
+  background: rgba(255, 255, 255, 0.96);
+
+  box-shadow: 0 8px 24px rgba(36, 55, 91, 0.13);
+
+  font-size: 28px;
+  line-height: 1;
+
+  cursor: pointer;
+
+  transition:
+    transform 200ms ease,
+    box-shadow 200ms ease,
+    opacity 200ms ease;
+}
+
+.sub-carousel-arrow:hover:not(:disabled) {
+  transform: scale(1.09);
+  box-shadow: 0 12px 28px rgba(36, 55, 91, 0.18);
+}
+
+.sub-carousel-arrow:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.sub-carousel-arrow--left {
+  left: 5px;
+}
+
+.sub-carousel-arrow--right {
+  right: 5px;
+}
+
+/* Tablet */
+
+@media (max-width: 900px) {
+  .sub-plans-carousel {
+    min-height: 680px;
+  }
+
+  .sub-plans-grid {
+    min-height: 590px;
+  }
+
+  .sub-plans-carousel .sub-plan-card {
+    width: 42%;
+    padding: 22px;
+  }
+
+  .sub-plans-carousel .sub-plan-card--left {
+    left: 13%;
+  }
+
+  .sub-plans-carousel .sub-plan-card--right {
+    left: 87%;
+  }
+}
+
+/* Mobile */
+
+@media (max-width: 600px) {
+  .sub-plans-carousel {
+    min-height: 700px;
+    padding: 30px 0 65px;
+  }
+
+  .sub-plans-grid {
+    min-height: 620px;
+  }
+
+  .sub-plans-carousel .sub-plan-card {
+    top: 12px;
+    width: 78%;
+    padding: 20px;
+  }
+
+  .sub-plans-carousel .sub-plan-card--center {
+    left: 50%;
+    transform: translateX(-50%) translateY(-8px) scale(1);
+  }
+
+  .sub-plans-carousel .sub-plan-card--center:hover {
+    transform: translateX(-50%) translateY(-8px) scale(1);
+  }
+
+  .sub-plans-carousel .sub-plan-card--left {
+    left: 8%;
+    transform: translateX(-50%) translateY(8px) scale(0.88);
+  }
+
+  .sub-plans-carousel .sub-plan-card--right {
+    left: 92%;
+    transform: translateX(-50%) translateY(8px) scale(0.88);
+  }
+
+  .sub-plans-carousel .sub-plan-card--left:hover {
+    transform: translateX(-50%) translateY(8px) scale(0.88);
+  }
+
+  .sub-plans-carousel .sub-plan-card--right:hover {
+    transform: translateX(-50%) translateY(8px) scale(0.88);
+  }
+
+  .sub-carousel-arrow {
+    top: 45%;
+    width: 36px;
+    height: 36px;
+    font-size: 23px;
+  }
+
+  .sub-carousel-arrow--left {
+    left: 0;
+  }
+
+  .sub-carousel-arrow--right {
+    right: 0;
+  }
+}
+
+/* Remove transient blur from tab transitions */
+
+@keyframes sub-panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.995);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Accessibility */
+
+@media (prefers-reduced-motion: reduce) {
+  .sub-plans-carousel .sub-plan-card,
+  .sub-carousel-arrow {
+    transition: none !important;
+  }
+}
+
+/* CRYSTAL CLEAR SUBSCRIPTION PLAN CARDS */
+.sub-plans-carousel .sub-plan-card,
+.sub-plans-carousel .sub-plan-card:hover,
+.sub-plans-carousel .sub-plan-card--left,
+.sub-plans-carousel .sub-plan-card--right,
+.sub-plans-carousel .sub-plan-card--center {
+  filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  opacity: 1 !important;
+  visibility: visible;
+  text-shadow: none;
+}
+
+/* Keep side cards clear without changing their position */
+.sub-plans-carousel .sub-plan-card--left {
+  filter: none !important;
+  opacity: 1 !important;
+}
+
+.sub-plans-carousel .sub-plan-card--right {
+  filter: none !important;
+  opacity: 1 !important;
+}
+
+/* Keep center card clear */
+.sub-plans-carousel .sub-plan-card--center {
+  filter: none !important;
+  opacity: 1 !important;
+}
+
+/* Prevent hover blur or unwanted movement */
+.sub-plans-carousel .sub-plan-card:hover {
+  filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Clear subscription card content */
+.sub-plans-carousel .sub-plan-card {
+  filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.sub-plans-carousel .sub-plan-card--left,
+.sub-plans-carousel .sub-plan-card--right {
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+/* Keep carousel card text crisp */
+.sub-plans-carousel .sub-plan-card,
+.sub-plans-carousel .sub-plan-card * {
+  text-rendering: optimizeLegibility;
+}
+
+/* Feature list */
+.sub-plan-card__features-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 16px;
+  padding: 7px 0;
+  border: 0;
+  background: transparent;
+  color: #65a8ff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sub-plan-card__features-toggle:hover {
+  color: #00d9ff;
+}
+
+.sub-plan-card__included {
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+/* =========================================================
+   RetailFlow — FINAL CAROUSEL FIX
+   Clear text + controlled card overlap + content spacing
+========================================================= */
+
+/* Give the carousel enough vertical room */
+.sub-plans-carousel {
+  min-height: 900px;
+  padding: 38px 0 70px;
+  overflow: visible;
+  perspective: 1400px;
+}
+
+.sub-plans-grid {
+  display: block !important;
+  position: relative;
+  min-height: 820px;
+  height: auto;
+  overflow: visible;
+}
+
+/* Shared card appearance */
+.sub-plans-carousel .sub-plan-card {
+  position: absolute;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+
+  height: auto;
+  min-height: 0;
+  max-height: none;
+
+  /* Solid background prevents cards showing through each other */
+  background: #ffffff !important;
+  opacity: 1 !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+
+  overflow: hidden;
+  backface-visibility: visible;
+  -webkit-backface-visibility: visible;
+
+  transition:
+    left 650ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 650ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 450ms ease,
+    border-color 450ms ease;
+}
+
+/* Center card */
+.sub-plans-carousel .sub-plan-card--center {
+  left: 50%;
+  z-index: 5;
+  width: min(390px, 36%);
+
+  transform: translate(-50%, -13px);
+
+  background:
+    radial-gradient(ellipse at 8% 0%, #ffffff, transparent 55%),
+    linear-gradient(145deg, #ffffff, #f5f8ff) !important;
+
+  box-shadow:
+    0 28px 65px rgba(36, 55, 91, 0.17),
+    0 8px 20px rgba(49, 91, 180, 0.08);
+}
+
+/* Left card */
+.sub-plans-carousel .sub-plan-card--left {
+  left: 17%;
+  z-index: 2;
+  width: min(350px, 32%);
+
+  /* No scaling: keeps text sharper */
+  transform: translate(-50%, 10px);
+
+  background: #f8faff !important;
+
+  box-shadow: 0 17px 38px rgba(36, 55, 91, 0.12);
+}
+
+/* Right card */
+.sub-plans-carousel .sub-plan-card--right {
+  left: 83%;
+  z-index: 2;
+  width: min(350px, 32%);
+
+  transform: translate(-50%, 10px);
+
+  background: #f8faff !important;
+
+  box-shadow: 0 17px 38px rgba(36, 55, 91, 0.12);
+}
+
+/* Hover must never change carousel position */
+.sub-plans-carousel .sub-plan-card--center:hover {
+  transform: translate(-50%, -13px);
+}
+
+.sub-plans-carousel .sub-plan-card--left:hover,
+.sub-plans-carousel .sub-plan-card--right:hover {
+  transform: translate(-50%, 10px);
+}
+
+/* Hidden cards */
+.sub-plans-carousel .sub-plan-card--hidden {
+  left: 50%;
+  z-index: 0;
+  opacity: 0 !important;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 25px);
+}
+
+/* Keep every card's text readable */
+.sub-plans-carousel .sub-plan-card,
+.sub-plans-carousel .sub-plan-card * {
+  filter: none !important;
+  text-shadow: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Keep card content from being clipped */
+.sub-plans-carousel .sub-plan-card__included {
+  max-height: none !important;
+  height: auto;
+  overflow: visible !important;
+  padding-right: 0;
+}
+
+/* Feature list spacing */
+.sub-plans-carousel .sub-plan-card__features {
+  display: grid;
+  gap: 9px;
+  overflow: visible;
+}
+
+.sub-plans-carousel .sub-plan-card__limits {
+  overflow: visible;
+}
+
+/* Keep CTA below the feature and limit content */
+.sub-plans-carousel .sub-plan-card .sub-button,
+.sub-plans-carousel .sub-plan-card__current {
+  flex-shrink: 0;
+}
+
+/* Expanded feature list gets additional room */
+.sub-plans-carousel:has(.sub-plan-card__features-toggle[aria-expanded="true"]) {
+  min-height: 1100px;
+}
+
+.sub-plans-carousel:has(.sub-plan-card__features-toggle[aria-expanded="true"])
+  .sub-plans-grid {
+  min-height: 1020px;
+}
+
+/* Tablet */
+@media (max-width: 900px) {
+  .sub-plans-carousel {
+    min-height: 900px;
+  }
+
+  .sub-plans-grid {
+    min-height: 820px;
+  }
+
+  .sub-plans-carousel .sub-plan-card--center {
+    width: 42%;
+  }
+
+  .sub-plans-carousel .sub-plan-card--left,
+  .sub-plans-carousel .sub-plan-card--right {
+    width: 35%;
+  }
+
+  .sub-plans-carousel .sub-plan-card--left {
+    left: 13%;
+  }
+
+  .sub-plans-carousel .sub-plan-card--right {
+    left: 87%;
+  }
+}
+
+/* Mobile */
+@media (max-width: 600px) {
+  .sub-plans-carousel {
+    min-height: 950px;
+    padding: 30px 0 65px;
+  }
+
+  .sub-plans-grid {
+    min-height: 870px;
+  }
+
+  .sub-plans-carousel .sub-plan-card {
+    width: 78%;
+    padding: 20px;
+  }
+
+  .sub-plans-carousel .sub-plan-card--center {
+    left: 50%;
+    transform: translate(-50%, -8px);
+  }
+
+  .sub-plans-carousel .sub-plan-card--center:hover {
+    transform: translate(-50%, -8px);
+  }
+
+  .sub-plans-carousel .sub-plan-card--left {
+    left: 8%;
+    transform: translate(-50%, 8px);
+  }
+
+  .sub-plans-carousel .sub-plan-card--right {
+    left: 92%;
+    transform: translate(-50%, 8px);
+  }
+
+  .sub-plans-carousel .sub-plan-card--left:hover,
+  .sub-plans-carousel .sub-plan-card--right:hover {
+    transform: translate(-50%, 8px);
+  }
+
+  .sub-plans-carousel:has(
+    .sub-plan-card__features-toggle[aria-expanded="true"]
+  ) {
+    min-height: 1200px;
+  }
+
+  .sub-plans-carousel:has(.sub-plan-card__features-toggle[aria-expanded="true"])
+    .sub-plans-grid {
+    min-height: 1120px;
+  }
+}
