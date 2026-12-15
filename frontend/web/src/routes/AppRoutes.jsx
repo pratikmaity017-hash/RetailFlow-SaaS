@@ -6,6 +6,7 @@ import {
   PrivacyPolicyPage,
   TermsPage,
 } from "../features/public/pages/PublicPages";
+import PricingPage from "../features/public/pages/PricingPage";
 
 import LoginPage from "../features/auth/pages/LoginPage";
 import RegisterPage from "../features/auth/pages/RegisterPage";
@@ -133,6 +134,7 @@ function AppRoutes() {
       <Route path="/" element={<HomePage />} />
       <Route path="/privacy" element={<PrivacyPolicyPage />} />
       <Route path="/terms" element={<TermsPage />} />
+      <Route path="/pricing" element={<PricingPage />} />
 
       <Route
         path="/login"

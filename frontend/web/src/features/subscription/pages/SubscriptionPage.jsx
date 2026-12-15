@@ -7,10 +7,9 @@ import {
   changeSubscriptionPlan,
   createSubscriptionCheckout,
   verifySubscriptionPayment,
+  recoverSubscriptionPayment,
   cancelSubscription,
   resumeSubscription,
-  recoverSubscriptionPayment,
-  createSubscriptionMandate,
 } from "../subscriptionService";
 import { loadRazorpayCheckout } from "../razorpayCheckout";
 import { getOrganizationContext } from "../../organization/organizationService";
@@ -213,7 +212,7 @@ export default function SubscriptionPage() {
   const [pendingRecoveryOrderId, setPendingRecoveryOrderId] = useState("");
   const [toast, setToast] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
-  const [autopayConsentAccepted, setAutopayConsentAccepted] = useState(false);
+  const [activeTab, setActiveTab] = useState("overview");
 
   const organizationId = localStorage.getItem(ORGANIZATION_STORAGE_KEY);
 
@@ -335,44 +334,6 @@ export default function SubscriptionPage() {
       "Unable to recover payment. Please try again later.",
     );
     if (success) setPendingRecoveryOrderId("");
-  }
-
-  async function handleCreateAutopayMandate(plan) {
-    if (!isOwner || !organizationId || !autopayConsentAccepted || isPaidPlan) {
-      return;
-    }
-
-    setProcessingPlanCode(plan.code);
-    setActionLoading(true);
-    setToast(null);
-
-    try {
-      const response = await createSubscriptionMandate(
-        organizationId,
-        plan.code,
-        selectedBillingInterval,
-      );
-
-      const authorizationUrl = response?.data?.authorizationUrl;
-
-      if (
-        typeof authorizationUrl !== "string" ||
-        !authorizationUrl.startsWith("https://rzp.io/")
-      ) {
-        throw new Error(
-          "A valid Razorpay authorization link was not returned.",
-        );
-      }
-
-      window.location.assign(authorizationUrl);
-    } catch (err) {
-      showToast(
-        "error",
-        errorMessage(err, "Unable to create AutoPay authorization."),
-      );
-      setProcessingPlanCode("");
-      setActionLoading(false);
-    }
   }
 
   async function handleUpgradePlan(plan) {
@@ -620,6 +581,7 @@ export default function SubscriptionPage() {
             className={
               refreshing ? "sub-refresh-icon is-spinning" : "sub-refresh-icon"
             }
+            aria-hidden="true"
           >
             ↻
           </span>
@@ -683,7 +645,7 @@ export default function SubscriptionPage() {
               </strong>
             </div>
             <div>
-              <span>Next billing</span>
+              <span>Next renewal</span>
               <strong>
                 {formatDate(
                   currentSubscription?.nextBillingAt ||
@@ -694,9 +656,7 @@ export default function SubscriptionPage() {
             <div>
               <span>Renewal</span>
               <strong>
-                {cancellationScheduled
-                  ? "Ends this period"
-                  : "Automatic, if applicable"}
+                {cancellationScheduled ? "Ends this period" : "Manual payment"}
               </strong>
             </div>
           </div>
@@ -755,403 +715,470 @@ export default function SubscriptionPage() {
         </div>
       </section>
 
-      {currentSubscription?.pendingChange && (
-        <section className="sub-pending-banner">
-          <span className="sub-pending-banner__icon">↗</span>
-          <div>
-            <strong>Upcoming plan change</strong>
-            <p>
-              {currentSubscription.pendingChange.plan?.name} ·{" "}
-              {billingIntervalLabel(
-                currentSubscription.pendingChange.billingInterval,
-              )}
-              Effective{" "}
-              {formatDate(currentSubscription.pendingChange.effectiveAt)}
-            </p>
-          </div>
-        </section>
-      )}
-
-      <section className="sub-section">
-        <div className="sub-section-heading">
-          <div>
-            <span className="sub-eyebrow">AT A GLANCE</span>
-            <h2>Resource usage</h2>
-            <p>Monitor how much of your plan your team is using.</p>
-          </div>
-        </div>
-        <div className="sub-usage-grid">
-          <UsageCard
-            title="Products"
-            resource={usage?.products}
-            icon="▦"
-            accent="blue"
-          />
-          <UsageCard
-            title="Team members"
-            resource={usage?.staff}
-            icon="♙"
-            accent="violet"
-          />
-          <UsageCard
-            title="Suppliers"
-            resource={usage?.suppliers}
-            icon="◇"
-            accent="amber"
-          />
-          <UsageCard
-            title="Customers"
-            resource={usage?.customers}
-            icon="◎"
-            accent="teal"
-          />
-        </div>
-      </section>
-
-      <section className="sub-section">
-        <div className="sub-section-heading sub-section-heading--plans">
-          <div>
-            <span className="sub-eyebrow">FIND YOUR FIT</span>
-            <h2>Plans built for your business</h2>
-            <p>
-              Choose the billing cycle that works best for your organization.
-            </p>
-          </div>
-          <div
-            className="sub-billing-switch"
-            role="group"
-            aria-label="Billing interval"
-          >
-            <button
-              type="button"
-              className={
-                selectedBillingInterval === "monthly" ? "is-active" : ""
-              }
-              onClick={() => setSelectedBillingInterval("monthly")}
-            >
-              Monthly
-            </button>
-
-            <button
-              type="button"
-              className={
-                selectedBillingInterval === "quarterly" ? "is-active" : ""
-              }
-              onClick={() => setSelectedBillingInterval("quarterly")}
-            >
-              Quarterly
-            </button>
-
-            <button
-              type="button"
-              className={
-                selectedBillingInterval === "yearly" ? "is-active" : ""
-              }
-              onClick={() => setSelectedBillingInterval("yearly")}
-            >
-              Yearly
-            </button>
-          </div>
-        </div>
-
-        <div className="sub-plans-grid">
-          {selectedPlans.map((plan, index) => {
-            const isFree = plan.code === "free";
-            const isCurrent =
-              currentPlan?.code === plan.code &&
-              (currentSubscription?.billingInterval ===
-                selectedBillingInterval ||
-                isFree);
-            const price = plan.selectedPrice;
-            const planFeatures = Object.entries(
-              plan.entitlements?.features || {},
-            ).filter(([code, enabled]) => enabled && PLAN_FEATURE_LABELS[code]);
-
-            const planLimits = Object.entries(
-              plan.entitlements?.limits || {},
-            ).filter(
-              ([code, value]) =>
-                PLAN_LIMIT_LABELS[code] && Number.isFinite(value),
-            );
-            const hasPrice =
-              isFree ||
-              (typeof price?.amountPaise === "number" && price.amountPaise > 0);
-            const canChange =
-              isOwner &&
-              plan.isActive &&
-              !isFree &&
-              hasPrice &&
-              !isCurrent &&
-              !cancellationScheduled &&
-              !currentSubscription?.pendingChange;
-            return (
-              <article
-                className={`sub-plan-card ${index === 1 ? "sub-plan-card--featured" : ""}`}
-                key={plan.id}
-              >
-                {index === 1 && (
-                  <span className="sub-plan-card__ribbon">POPULAR CHOICE</span>
-                )}
-                <div className="sub-plan-card__head">
-                  <span className="sub-plan-card__code">
-                    {label(plan.code)}
-                  </span>
-                  <span
-                    className={`sub-plan-card__availability ${plan.isActive ? "is-active" : ""}`}
-                  >
-                    {plan.isActive ? "Available" : "Unavailable"}
-                  </span>
-                </div>
-                <h3>{plan.name}</h3>
-                <p className="sub-plan-card__description">{plan.description}</p>
-                <div className="sub-plan-card__price">
-                  <strong>
-                    {isFree
-                      ? "Free"
-                      : formatPrice(price?.amountPaise, price?.currency)}
-                  </strong>
-                  {!isFree && (
-                    <span>
-                      /{" "}
-                      {selectedBillingInterval === "monthly"
-                        ? "month"
-                        : selectedBillingInterval === "quarterly"
-                          ? "3 months"
-                          : "year"}
-                    </span>
-                  )}
-                </div>
-                <div className="sub-plan-card__divider" />
-                <div className="sub-plan-card__billing-note">
-                  {selectedBillingInterval === "yearly"
-                    ? "Billed annually"
-                    : selectedBillingInterval === "quarterly"
-                      ? "Billed every 3 months"
-                      : "Billed monthly"}
-                </div>
-
-                <div className="sub-plan-card__included">
-                  <strong>Included features</strong>
-
-                  <ul className="sub-plan-card__features">
-                    {planFeatures.map(([code]) => (
-                      <li key={code}>
-                        <span aria-hidden="true">✓</span>
-                        {PLAN_FEATURE_LABELS[code]}
-                      </li>
-                    ))}
-                  </ul>
-
-                  <strong>Usage limits</strong>
-
-                  <div className="sub-plan-card__limits">
-                    {planLimits.map(([code, value]) => (
-                      <span className="sub-plan-card__limit" key={code}>
-                        {PLAN_LIMIT_LABELS[code]}:{" "}
-                        {value.toLocaleString("en-IN")}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {isCurrent ? (
-                  <div className="sub-plan-card__current">
-                    ✓ Your current plan
-                  </div>
-                ) : isOwner && !isFree ? (
-                  <button
-                    type="button"
-                    className={`sub-button ${index === 1 ? "sub-button--primary" : "sub-button--outline"}`}
-                    disabled={!canChange || actionLoading}
-                    onClick={() => {
-                      if (isPaidPlan) {
-                        askConfirmation({
-                          title: `Schedule ${plan.name}?`,
-                          message: `Your plan will change to ${plan.name} (${selectedBillingInterval}) at the end of your current billing period. Your current plan remains active until then.`,
-                          confirmLabel: "Confirm plan change",
-                          onConfirm: () => handleChangePlan(plan),
-                        });
-                      } else {
-                        askConfirmation({
-                          title: `Continue to ${plan.name}?`,
-                          message: `You'll be redirected to Razorpay's secure checkout to pay ${formatPrice(price?.amountPaise, price?.currency)} for the ${selectedBillingInterval} plan.`,
-                          confirmLabel: "Continue to checkout",
-                          onConfirm: () => {
-                            setConfirmation(null);
-                            handleUpgradePlan(plan);
-                          },
-                        });
-                      }
-                    }}
-                  >
-                    {processingPlanCode === plan.code
-                      ? "Processing…"
-                      : isPaidPlan
-                        ? "Change plan"
-                        : "Upgrade plan"}
-                  </button>
-                ) : !isOwner && !isFree ? (
-                  <p className="sub-plan-card__owner-note">
-                    Ask your organization owner to change plans.
-                  </p>
-                ) : (
-                  <span className="sub-plan-card__free-note">
-                    Included as the starter option
-                  </span>
-                )}
-
-                {!isPaidPlan && isOwner && !isFree && (
-                  <div className="sub-autopay-option">
-                    <label className="sub-autopay-consent">
-                      <input
-                        type="checkbox"
-                        checked={autopayConsentAccepted}
-                        onChange={(event) =>
-                          setAutopayConsentAccepted(event.target.checked)
-                        }
-                        disabled={actionLoading}
-                      />
-                      <span>
-                        I authorize recurring AutoPay charges of{" "}
-                        <strong>
-                          {formatPrice(price?.amountPaise, price?.currency)}
-                        </strong>{" "}
-                        {selectedBillingInterval === "monthly"
-                          ? "monthly"
-                          : selectedBillingInterval === "quarterly"
-                            ? "every 3 months"
-                            : "yearly"}
-                        until I cancel the mandate.
-                      </span>
-                    </label>
-
-                    <button
-                      type="button"
-                      className="sub-button sub-button--autopay"
-                      disabled={
-                        !autopayConsentAccepted ||
-                        actionLoading ||
-                        !hasPrice ||
-                        !plan.isActive
-                      }
-                      onClick={() => handleCreateAutopayMandate(plan)}
-                    >
-                      {processingPlanCode === plan.code
-                        ? "Preparing AutoPay…"
-                        : "Enable AutoPay"}
-                    </button>
-                    <p className="sub-autopay-note">
-                      You will be redirected to Razorpay to authorize recurring
-                      payments. Your plan activates only after payment
-                      confirmation.
-                    </p>
-                  </div>
-                )}
-
-                {!hasPrice && !isFree && (
-                  <span className="sub-plan-card__owner-note">
-                    Pricing is not configured for this billing cycle.
-                  </span>
-                )}
-              </article>
-            );
-          })}
-        </div>
-      </section>
-
-      {pendingRecoveryOrderId && isOwner && (
-        <section className="sub-recovery-card">
-          <div>
-            <span className="sub-eyebrow">PAYMENT NEEDS ATTENTION</span>
-            <h3>Verify a recent payment</h3>
-            <p>
-              If money was deducted but your plan was not updated, you can ask
-              RetailFlow to recover this payment.
-            </p>
-          </div>
+      <nav className="sub-workspace-nav" aria-label="Subscription sections">
+        {[
+          { id: "overview", label: "Overview", icon: "◈", hint: "Plan status" },
+          { id: "plans", label: "Plans", icon: "✦", hint: "Explore plans" },
+          { id: "usage", label: "Usage", icon: "▥", hint: "Resource limits" },
+          {
+            id: "billing",
+            label: "Billing",
+            icon: "▤",
+            hint: "Payments & receipts",
+          },
+        ].map((tab) => (
           <button
             type="button"
-            className="sub-button sub-button--primary"
-            disabled={actionLoading}
-            onClick={() =>
-              askConfirmation({
-                title: "Recover this payment?",
-                message:
-                  "RetailFlow will check the payment status with the payment provider and update your subscription if the payment was captured.",
-                confirmLabel: "Recover payment",
-                onConfirm: handleRecoverPayment,
-              })
-            }
+            key={tab.id}
+            className={`sub-workspace-nav__item ${activeTab === tab.id ? "is-active" : ""}`}
+            onClick={() => setActiveTab(tab.id)}
+            aria-current={activeTab === tab.id ? "page" : undefined}
           >
-            Recover payment
+            <span className="sub-workspace-nav__icon" aria-hidden="true">
+              {tab.icon}
+            </span>
+            <span className="sub-workspace-nav__copy">
+              <strong>{tab.label}</strong>
+              <small>{tab.hint}</small>
+            </span>
+            <span className="sub-workspace-nav__arrow" aria-hidden="true">
+              ↗
+            </span>
           </button>
-        </section>
-      )}
+        ))}
+      </nav>
 
-      <section className="sub-section">
-        <div className="sub-section-heading">
-          <div>
-            <span className="sub-eyebrow">YOUR TRANSACTIONS</span>
-            <h2>Payment history</h2>
-            <p>Recent subscription payments for this organization.</p>
-          </div>
-          <span className="sub-history-count">{payments.length} recent</span>
-        </div>
-        {payments.length === 0 ? (
-          <div className="sub-empty-state">
-            <span>▤</span>
-            <h3>No payments yet</h3>
-            <p>Your subscription transactions and receipts will appear here.</p>
-          </div>
-        ) : (
-          <div className="sub-history-card">
-            <div className="sub-history-table-wrap">
-              <table className="sub-history-table">
-                <thead>
-                  <tr>
-                    <th>TRANSACTION</th>
-                    <th>DATE</th>
-                    <th>TYPE</th>
-                    <th>AMOUNT</th>
-                    <th>STATUS</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {payments.map((payment) => (
-                    <tr key={payment.id || payment._id}>
-                      <td>
-                        <strong>
-                          {payment.plan?.name ||
-                            payment.planName ||
-                            "Subscription"}
-                        </strong>
-                        <span className="sub-table-subtext">
-                          {payment.id || payment._id || "Payment"}
-                        </span>
-                      </td>
-                      <td>{formatDate(payment.createdAt)}</td>
-                      <td>{label(payment.paymentType)}</td>
-                      <td className="sub-table-amount">
-                        {formatPrice(payment.amountPaise, payment.currency)}
-                      </td>
-                      <td>
-                        <StatusPill status={payment.status} />
-                      </td>
-                      <td>
-                        <ReceiptButton
-                          payment={payment}
-                          organizationName={organizationName}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+      <div className="sub-tab-panel" key={activeTab}>
+        {activeTab === "overview" && (
+          <section className="sub-overview-panel">
+            <div className="sub-overview-panel__heading">
+              <div>
+                <span className="sub-eyebrow">BILLING AT A GLANCE</span>
+                <h2>Your subscription workspace</h2>
+                <p>
+                  Manage your plan from one focused place. Choose a section
+                  above to view its details.
+                </p>
+              </div>
+              <span className="sub-overview-panel__live">
+                <i /> Live account
+              </span>
             </div>
+            <div className="sub-overview-metrics">
+              <div>
+                <span>Current plan</span>
+                <strong>{currentPlan?.name || "Free Plan"}</strong>
+                <small>
+                  {billingIntervalLabel(
+                    currentSubscription?.billingInterval || "none",
+                  )}
+                </small>
+              </div>
+              <div>
+                <span>Subscription status</span>
+                <strong>
+                  <StatusPill status={currentSubscription?.status} />
+                </strong>
+                <small>
+                  {cancellationScheduled
+                    ? "Scheduled to end"
+                    : "Current subscription"}
+                </small>
+              </div>
+              <div>
+                <span>Recent payments</span>
+                <strong>{payments.length}</strong>
+                <small>Latest transactions loaded</small>
+              </div>
+              <div>
+                <span>Organization</span>
+                <strong>{organizationName || "Your workspace"}</strong>
+                <small>
+                  Billing owner: {isOwner ? "You" : "Organization owner"}
+                </small>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {activeTab === "overview" && (
+          <>
+            {currentSubscription?.pendingChange && (
+              <section className="sub-pending-banner">
+                <span className="sub-pending-banner__icon">↗</span>
+                <div>
+                  <strong>Upcoming plan change</strong>
+                  <p>
+                    {currentSubscription.pendingChange.plan?.name} ·{" "}
+                    {billingIntervalLabel(
+                      currentSubscription.pendingChange.billingInterval,
+                    )}
+                    Effective{" "}
+                    {formatDate(currentSubscription.pendingChange.effectiveAt)}
+                  </p>
+                </div>
+              </section>
+            )}
+          </>
+        )}
+
+        {activeTab === "usage" && (
+          <section className="sub-section">
+            <div className="sub-section-heading">
+              <div>
+                <span className="sub-eyebrow">AT A GLANCE</span>
+                <h2>Resource usage</h2>
+                <p>Monitor how much of your plan your team is using.</p>
+              </div>
+            </div>
+            <div className="sub-usage-grid">
+              <UsageCard
+                title="Products"
+                resource={usage?.products}
+                icon="▦"
+                accent="blue"
+              />
+              <UsageCard
+                title="Team members"
+                resource={usage?.staff}
+                icon="♙"
+                accent="violet"
+              />
+              <UsageCard
+                title="Suppliers"
+                resource={usage?.suppliers}
+                icon="◇"
+                accent="amber"
+              />
+              <UsageCard
+                title="Customers"
+                resource={usage?.customers}
+                icon="◎"
+                accent="teal"
+              />
+            </div>
+          </section>
+        )}
+
+        {activeTab === "plans" && (
+          <section className="sub-section">
+            <div className="sub-section-heading sub-section-heading--plans">
+              <div>
+                <span className="sub-eyebrow">FIND YOUR FIT</span>
+                <h2>Plans built for your business</h2>
+                <p>
+                  Choose the billing cycle that works best for your
+                  organization.
+                </p>
+              </div>
+              <div
+                className="sub-billing-switch"
+                role="group"
+                aria-label="Billing interval"
+              >
+                <button
+                  type="button"
+                  className={
+                    selectedBillingInterval === "monthly" ? "is-active" : ""
+                  }
+                  onClick={() => setSelectedBillingInterval("monthly")}
+                >
+                  Monthly
+                </button>
+
+                <button
+                  type="button"
+                  className={
+                    selectedBillingInterval === "quarterly" ? "is-active" : ""
+                  }
+                  onClick={() => setSelectedBillingInterval("quarterly")}
+                >
+                  Quarterly
+                </button>
+
+                <button
+                  type="button"
+                  className={
+                    selectedBillingInterval === "yearly" ? "is-active" : ""
+                  }
+                  onClick={() => setSelectedBillingInterval("yearly")}
+                >
+                  Yearly
+                </button>
+              </div>
+            </div>
+
+            <div className="sub-plans-grid">
+              {selectedPlans.map((plan, index) => {
+                const isFree = plan.code === "free";
+                const isCurrent =
+                  currentPlan?.code === plan.code &&
+                  (currentSubscription?.billingInterval ===
+                    selectedBillingInterval ||
+                    isFree);
+                const price = plan.selectedPrice;
+                const planFeatures = Object.entries(
+                  plan.entitlements?.features || {},
+                ).filter(
+                  ([code, enabled]) => enabled && PLAN_FEATURE_LABELS[code],
+                );
+
+                const planLimits = Object.entries(
+                  plan.entitlements?.limits || {},
+                ).filter(
+                  ([code, value]) =>
+                    PLAN_LIMIT_LABELS[code] && Number.isFinite(value),
+                );
+                const hasPrice =
+                  isFree ||
+                  (typeof price?.amountPaise === "number" &&
+                    price.amountPaise > 0);
+                const canChange =
+                  isOwner &&
+                  plan.isActive &&
+                  !isFree &&
+                  hasPrice &&
+                  !isCurrent &&
+                  !cancellationScheduled &&
+                  !currentSubscription?.pendingChange;
+                return (
+                  <article
+                    className={`sub-plan-card ${index === 1 ? "sub-plan-card--featured" : ""}`}
+                    key={plan.id}
+                  >
+                    {index === 1 && (
+                      <span className="sub-plan-card__ribbon">
+                        POPULAR CHOICE
+                      </span>
+                    )}
+                    <div className="sub-plan-card__head">
+                      <span className="sub-plan-card__code">
+                        {label(plan.code)}
+                      </span>
+                      <span
+                        className={`sub-plan-card__availability ${plan.isActive ? "is-active" : ""}`}
+                      >
+                        {plan.isActive ? "Available" : "Unavailable"}
+                      </span>
+                    </div>
+                    <h3>{plan.name}</h3>
+                    <p className="sub-plan-card__description">
+                      {plan.description}
+                    </p>
+                    <div className="sub-plan-card__price">
+                      <strong>
+                        {isFree
+                          ? "Free"
+                          : formatPrice(price?.amountPaise, price?.currency)}
+                      </strong>
+                      {!isFree && (
+                        <span>
+                          /{" "}
+                          {selectedBillingInterval === "monthly"
+                            ? "month"
+                            : selectedBillingInterval === "quarterly"
+                              ? "3 months"
+                              : "year"}
+                        </span>
+                      )}
+                    </div>
+                    <div className="sub-plan-card__divider" />
+                    <div className="sub-plan-card__billing-note">
+                      {selectedBillingInterval === "yearly"
+                        ? "Billed annually"
+                        : selectedBillingInterval === "quarterly"
+                          ? "Billed every 3 months"
+                          : "Billed monthly"}
+                    </div>
+
+                    <div className="sub-plan-card__included">
+                      <strong>Included features</strong>
+
+                      <ul className="sub-plan-card__features">
+                        {planFeatures.map(([code]) => (
+                          <li key={code}>
+                            <span aria-hidden="true">✓</span>
+                            {PLAN_FEATURE_LABELS[code]}
+                          </li>
+                        ))}
+                      </ul>
+
+                      <strong>Usage limits</strong>
+
+                      <div className="sub-plan-card__limits">
+                        {planLimits.map(([code, value]) => (
+                          <span className="sub-plan-card__limit" key={code}>
+                            {PLAN_LIMIT_LABELS[code]}:{" "}
+                            {value.toLocaleString("en-IN")}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    {isCurrent ? (
+                      <div className="sub-plan-card__current">
+                        ✓ Your current plan
+                      </div>
+                    ) : isOwner && !isFree ? (
+                      <button
+                        type="button"
+                        className={`sub-button ${index === 1 ? "sub-button--primary" : "sub-button--outline"}`}
+                        disabled={!canChange || actionLoading}
+                        onClick={() => {
+                          if (isPaidPlan) {
+                            askConfirmation({
+                              title: `Schedule ${plan.name}?`,
+                              message: `Your plan will change to ${plan.name} (${selectedBillingInterval}) at the end of your current billing period. Your current plan remains active until then.`,
+                              confirmLabel: "Confirm plan change",
+                              onConfirm: () => handleChangePlan(plan),
+                            });
+                          } else {
+                            askConfirmation({
+                              title: `Continue to ${plan.name}?`,
+                              message: `You'll be redirected to Razorpay's secure checkout to pay ${formatPrice(price?.amountPaise, price?.currency)} for the ${selectedBillingInterval} plan.`,
+                              confirmLabel: "Continue to checkout",
+                              onConfirm: () => {
+                                setConfirmation(null);
+                                handleUpgradePlan(plan);
+                              },
+                            });
+                          }
+                        }}
+                      >
+                        {processingPlanCode === plan.code
+                          ? "Processing…"
+                          : isPaidPlan
+                            ? "Change plan"
+                            : "Upgrade plan"}
+                      </button>
+                    ) : !isOwner && !isFree ? (
+                      <p className="sub-plan-card__owner-note">
+                        Ask your organization owner to change plans.
+                      </p>
+                    ) : (
+                      <span className="sub-plan-card__free-note">
+                        Included as the starter option
+                      </span>
+                    )}
+
+                    {!hasPrice && !isFree && (
+                      <span className="sub-plan-card__owner-note">
+                        Pricing is not configured for this billing cycle.
+                      </span>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {activeTab === "billing" && (
+          <div className="sub-billing-panel">
+            {pendingRecoveryOrderId && isOwner && (
+              <section className="sub-recovery-card">
+                <div>
+                  <span className="sub-eyebrow">PAYMENT NEEDS ATTENTION</span>
+                  <h3>Verify a recent payment</h3>
+                  <p>
+                    If money was deducted but your plan was not updated, you can
+                    ask RetailFlow to recover this payment.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="sub-button sub-button--primary"
+                  disabled={actionLoading}
+                  onClick={() =>
+                    askConfirmation({
+                      title: "Recover this payment?",
+                      message:
+                        "RetailFlow will check the payment status with the payment provider and update your subscription if the payment was captured.",
+                      confirmLabel: "Recover payment",
+                      onConfirm: handleRecoverPayment,
+                    })
+                  }
+                >
+                  Recover payment
+                </button>
+              </section>
+            )}
+
+            <section className="sub-section">
+              <div className="sub-section-heading">
+                <div>
+                  <span className="sub-eyebrow">YOUR TRANSACTIONS</span>
+                  <h2>Payment history</h2>
+                  <p>Recent subscription payments for this organization.</p>
+                </div>
+                <span className="sub-history-count">
+                  {payments.length} recent
+                </span>
+              </div>
+              {payments.length === 0 ? (
+                <div className="sub-empty-state">
+                  <span>▤</span>
+                  <h3>No payments yet</h3>
+                  <p>
+                    Your subscription transactions and receipts will appear
+                    here.
+                  </p>
+                </div>
+              ) : (
+                <div className="sub-history-card">
+                  <div className="sub-history-table-wrap">
+                    <table className="sub-history-table">
+                      <thead>
+                        <tr>
+                          <th>TRANSACTION</th>
+                          <th>DATE</th>
+                          <th>TYPE</th>
+                          <th>AMOUNT</th>
+                          <th>STATUS</th>
+                          <th />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {payments.map((payment) => (
+                          <tr key={payment.id || payment._id}>
+                            <td>
+                              <strong>
+                                {payment.plan?.name ||
+                                  payment.planName ||
+                                  "Subscription"}
+                              </strong>
+                              <span className="sub-table-subtext">
+                                {payment.id || payment._id || "Payment"}
+                              </span>
+                            </td>
+                            <td>{formatDate(payment.createdAt)}</td>
+                            <td>{label(payment.paymentType)}</td>
+                            <td className="sub-table-amount">
+                              {formatPrice(
+                                payment.amountPaise,
+                                payment.currency,
+                              )}
+                            </td>
+                            <td>
+                              <StatusPill status={payment.status} />
+                            </td>
+                            <td>
+                              <ReceiptButton
+                                payment={payment}
+                                organizationName={organizationName}
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </section>
           </div>
         )}
-      </section>
+      </div>
 
       <footer className="sub-billing-footer">
         <span>🔒 Secure billing powered by Razorpay</span>
