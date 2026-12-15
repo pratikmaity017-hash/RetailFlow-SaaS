@@ -10,6 +10,7 @@ import Membership from "../models/membership.model.js";
 import OrganizationInvitation from "../models/organization-invitation.model.js";
 
 import { createServiceError } from "../utils/service-error.util.js";
+import { getSubscriptionAccessState } from "../utils/subscription-access.util.js";
 
 const RESOURCE_MODELS = {
   products: Product,
@@ -42,22 +43,9 @@ function assertSubscriptionAccess(subscription) {
     );
   }
 
-  const now = new Date();
-  const isFreePlan = subscription.plan.code === "free";
+  const accessState = getSubscriptionAccessState(subscription, new Date());
 
-  const hasValidPaidPeriod =
-    subscription.currentPeriodEnd instanceof Date &&
-    subscription.currentPeriodEnd > now;
-
-  const isActive =
-    subscription.status === "active" && (isFreePlan || hasValidPaidPeriod);
-
-  const isWithinGracePeriod =
-    subscription.status === "past_due" &&
-    subscription.gracePeriodEndsAt instanceof Date &&
-    subscription.gracePeriodEndsAt > now;
-
-  if (!isActive && !isWithinGracePeriod) {
+  if (!accessState.accessAllowed) {
     throw createServiceError(
       403,
       "SUBSCRIPTION_INACTIVE",

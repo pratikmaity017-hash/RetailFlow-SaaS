@@ -1,6 +1,7 @@
 import Subscription from "../models/subscription.model.js";
 import SubscriptionMandate from "../models/subscription-mandate.model.js";
 import { createServiceError } from "../utils/service-error.util.js";
+import { getSubscriptionAccessState } from "../utils/subscription-access.util.js";
 
 export async function getOrganizationSubscription({ organizationId }) {
   const subscription = await Subscription.findOne({
@@ -28,6 +29,9 @@ export async function getOrganizationSubscription({ organizationId }) {
 
   const plan = subscription.plan;
 
+  // Calculate the effective status using the actual billing expiry date.
+  const accessState = getSubscriptionAccessState(subscription, new Date());
+
   const currentMandate = await SubscriptionMandate.findOne({
     subscription: subscription._id,
     isCurrent: true,
@@ -50,7 +54,16 @@ export async function getOrganizationSubscription({ organizationId }) {
   return {
     subscription: {
       id: subscription._id,
+
+      // Keep the original database status for backward compatibility.
       status: subscription.status,
+
+      // Effective status reflects the actual expiry date.
+      effectiveStatus: accessState.status,
+      accessAllowed: accessState.accessAllowed,
+      accessReason: accessState.reason,
+      effectiveGracePeriodEndsAt: accessState.gracePeriodEndsAt,
+
       billingInterval: subscription.billingInterval,
       currentPeriodStart: subscription.currentPeriodStart,
       currentPeriodEnd: subscription.currentPeriodEnd,

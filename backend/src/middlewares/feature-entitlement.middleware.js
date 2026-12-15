@@ -2,8 +2,8 @@ import Organization from "../models/organization.model.js";
 import Feature from "../models/feature.model.js";
 import BusinessCategoryFeature from "../models/business-category-feature.model.js";
 import Subscription from "../models/subscription.model.js";
-import SubscriptionPlan from "../models/subscription-plan.model.js";
 import { createServiceError } from "../utils/service-error.util.js";
+import { getSubscriptionAccessState } from "../utils/subscription-access.util.js";
 
 export function requireFeature(featureCode) {
   return async (req, res, next) => {
@@ -47,7 +47,7 @@ export function requireFeature(featureCode) {
 
       const categoryIds = [
         organization.primaryCategory,
-        ...organization.additionalCategories,
+        ...(organization.additionalCategories || []),
       ].filter(Boolean);
 
       if (categoryIds.length === 0) {
@@ -95,24 +95,10 @@ export function requireFeature(featureCode) {
         );
       }
 
-      // 7. Check subscription status and actual billing period.
-      const now = new Date();
+      // 7. Check the effective subscription status and access.
+      const accessState = getSubscriptionAccessState(subscription, new Date());
 
-      const isFreePlan = subscription.plan.code === "free";
-
-      const hasValidPaidPeriod =
-        subscription.currentPeriodEnd instanceof Date &&
-        subscription.currentPeriodEnd > now;
-
-      const isActive =
-        subscription.status === "active" && (isFreePlan || hasValidPaidPeriod);
-
-      const isWithinGracePeriod =
-        subscription.status === "past_due" &&
-        subscription.gracePeriodEndsAt instanceof Date &&
-        subscription.gracePeriodEndsAt > now;
-
-      if (!isActive && !isWithinGracePeriod) {
+      if (!accessState.accessAllowed) {
         throw createServiceError(
           403,
           "SUBSCRIPTION_INACTIVE",

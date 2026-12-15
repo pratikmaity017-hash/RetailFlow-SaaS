@@ -266,6 +266,19 @@ export default function SubscriptionPage() {
 
   const currentPlan = subscription?.plan;
   const currentSubscription = subscription?.subscription;
+
+  const effectiveStatus =
+    currentSubscription?.effectiveStatus ||
+    currentSubscription?.status ||
+    "unknown";
+
+  const gracePeriodEndsAt =
+    currentSubscription?.effectiveGracePeriodEndsAt ||
+    currentSubscription?.gracePeriodEndsAt ||
+    null;
+
+  const accessAllowed = currentSubscription?.accessAllowed;
+
   const isOwner = userRole === "owner";
   const isPaidPlan = currentPlan?.code !== "free";
   const cancellationScheduled = currentSubscription?.cancelAtPeriodEnd === true;
@@ -621,7 +634,7 @@ export default function SubscriptionPage() {
         <div className="sub-hero-card__content">
           <div className="sub-hero-card__topline">
             <span className="sub-hero-card__label">YOUR CURRENT PLAN</span>
-            <StatusPill status={currentSubscription?.status} />
+            <StatusPill status={effectiveStatus} />
           </div>
           <div className="sub-hero-card__main">
             <div>
@@ -645,11 +658,17 @@ export default function SubscriptionPage() {
               </strong>
             </div>
             <div>
-              <span>Next renewal</span>
+              <span>
+                {effectiveStatus === "past_due"
+                  ? "Grace period ends"
+                  : "Next renewal"}
+              </span>
               <strong>
                 {formatDate(
-                  currentSubscription?.nextBillingAt ||
-                    currentSubscription?.currentPeriodEnd,
+                  effectiveStatus === "past_due"
+                    ? gracePeriodEndsAt
+                    : currentSubscription?.nextBillingAt ||
+                        currentSubscription?.currentPeriodEnd,
                 )}
               </strong>
             </div>
@@ -705,7 +724,7 @@ export default function SubscriptionPage() {
           <strong>
             {cancellationScheduled
               ? "Cancellation scheduled"
-              : label(currentSubscription?.status)}
+              : label(effectiveStatus)}
           </strong>
           <span className="sub-hero-card__side-caption">
             {currentSubscription?.pendingChange
@@ -777,7 +796,7 @@ export default function SubscriptionPage() {
               <div>
                 <span>Subscription status</span>
                 <strong>
-                  <StatusPill status={currentSubscription?.status} />
+                  <StatusPill status={effectiveStatus} />
                 </strong>
                 <small>
                   {cancellationScheduled
@@ -803,6 +822,32 @@ export default function SubscriptionPage() {
 
         {activeTab === "overview" && (
           <>
+            {effectiveStatus === "past_due" && (
+              <section className="sub-pending-banner">
+                <span className="sub-pending-banner__icon">!</span>
+                <div>
+                  <strong>Payment overdue — grace period active</strong>
+                  <p>
+                    Your payment is overdue, but your subscription access
+                    continues until {formatDate(gracePeriodEndsAt)}.
+                  </p>
+                </div>
+              </section>
+            )}
+
+            {effectiveStatus === "expired" && (
+              <section className="sub-pending-banner">
+                <span className="sub-pending-banner__icon">!</span>
+                <div>
+                  <strong>Subscription expired</strong>
+                  <p>
+                    Your paid subscription has expired. Choose a plan to restore
+                    paid features.
+                  </p>
+                </div>
+              </section>
+            )}
+
             {currentSubscription?.pendingChange && (
               <section className="sub-pending-banner">
                 <span className="sub-pending-banner__icon">↗</span>
