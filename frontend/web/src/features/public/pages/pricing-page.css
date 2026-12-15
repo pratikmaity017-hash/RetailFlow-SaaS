@@ -552,3 +552,75 @@
     padding: 36px 20px;
   }
 }
+
+.pricing-grace-banner {
+  max-width: 1050px;
+  margin: 0 auto 48px;
+  padding: 25px 30px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  border: 1px solid rgba(145, 123, 255, 0.35);
+  border-radius: 20px;
+  background: linear-gradient(
+    120deg,
+    rgba(48, 48, 105, 0.9),
+    rgba(19, 35, 65, 0.96)
+  );
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16);
+}
+
+.pricing-grace-banner__icon {
+  width: 68px;
+  height: 68px;
+  flex: 0 0 68px;
+  display: grid;
+  place-items: center;
+  border-radius: 19px;
+  color: #fff;
+  background: linear-gradient(135deg, #9274ff, #4388f5);
+  font-size: 32px;
+  font-weight: 900;
+}
+
+.pricing-grace-banner span,
+.sub-grace-promo span {
+  color: #a99aff;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: 1.3px;
+}
+
+.pricing-grace-banner h2 {
+  margin: 6px 0;
+  color: #fff;
+  font-size: 22px;
+}
+
+.pricing-grace-banner p,
+.pricing-grace-banner small {
+  display: block;
+  margin: 5px 0;
+  color: #c2cce0;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+@media (max-width: 600px) {
+  .pricing-grace-banner {
+    align-items: flex-start;
+    padding: 20px;
+    gap: 15px;
+  }
+
+  .pricing-grace-banner__icon {
+    width: 49px;
+    height: 49px;
+    flex-basis: 49px;
+    font-size: 24px;
+  }
+
+  .pricing-grace-banner h2 {
+    font-size: 18px;
+  }
+}

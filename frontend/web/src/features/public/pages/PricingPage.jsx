@@ -163,6 +163,23 @@ export default function PricingPage() {
           </div>
         </section>
 
+        <section className="pricing-grace-banner">
+          <div className="pricing-grace-banner__icon">7</div>
+          <div>
+            <span>EXTRA TIME TO RENEW</span>
+            <h2>7-Day Grace Period</h2>
+            <p>
+              Your paid features stay available for up to 7 extra days after
+              subscription expiry. Renew within this period and keep your
+              business running without interruption.
+            </p>
+            <small>
+              If you don't renew before the grace period ends, your subscription
+              moves to the Free plan.
+            </small>
+          </div>
+        </section>
+
         {loading ? (
           <div className="pricing-message">Loading available plans...</div>
         ) : error ? (

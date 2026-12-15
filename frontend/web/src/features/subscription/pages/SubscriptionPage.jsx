@@ -734,6 +734,23 @@ export default function SubscriptionPage() {
         </div>
       </section>
 
+      <section className="sub-grace-promo">
+        <div className="sub-grace-promo__number">7</div>
+        <div>
+          <span>MORE TIME FOR YOUR BUSINESS</span>
+          <h3>Enjoy a 7-Day Grace Period</h3>
+          <p>
+            If your paid subscription expires, you can continue using paid
+            features for up to 7 additional days while you complete your
+            renewal.
+          </p>
+          <small>
+            After the grace period, your subscription moves to the Free plan if
+            it hasn't been renewed.
+          </small>
+        </div>
+      </section>
+
       <nav className="sub-workspace-nav" aria-label="Subscription sections">
         {[
           { id: "overview", label: "Overview", icon: "◈", hint: "Plan status" },

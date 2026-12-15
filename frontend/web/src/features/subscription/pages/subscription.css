@@ -1747,3 +1747,62 @@
     animation: none !important;
   }
 }
+
+.sub-grace-promo {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  margin: 0 0 22px;
+  padding: 20px 23px;
+  border: 1px solid #dce5ff;
+  border-radius: 19px;
+  background: linear-gradient(110deg, #f0f4ff, #faf8ff);
+  box-shadow: 0 9px 25px rgba(49, 74, 135, 0.05);
+}
+
+.sub-grace-promo__number {
+  width: 55px;
+  height: 55px;
+  flex: 0 0 55px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  color: #fff;
+  background: linear-gradient(135deg, #7558e8, #397ce9);
+  font-size: 27px;
+  font-weight: 900;
+}
+
+.sub-grace-promo h3 {
+  margin: 5px 0;
+  color: #263d70;
+  font-size: 16px;
+}
+
+.sub-grace-promo p {
+  margin: 4px 0;
+  color: #64738f;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.sub-grace-promo small {
+  color: #8995aa;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+@media (max-width: 600px) {
+  .sub-grace-promo {
+    align-items: flex-start;
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .sub-grace-promo__number {
+    width: 43px;
+    height: 43px;
+    flex-basis: 43px;
+    font-size: 22px;
+  }
+}
