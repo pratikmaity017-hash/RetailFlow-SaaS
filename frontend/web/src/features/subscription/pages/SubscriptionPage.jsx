@@ -10,6 +10,7 @@ import {
   cancelSubscription,
   resumeSubscription,
   recoverSubscriptionPayment,
+  createSubscriptionMandate,
 } from "../subscriptionService";
 import { loadRazorpayCheckout } from "../razorpayCheckout";
 import { getOrganizationContext } from "../../organization/organizationService";
@@ -212,6 +213,7 @@ export default function SubscriptionPage() {
   const [pendingRecoveryOrderId, setPendingRecoveryOrderId] = useState("");
   const [toast, setToast] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
+  const [autopayConsentAccepted, setAutopayConsentAccepted] = useState(false);
 
   const organizationId = localStorage.getItem(ORGANIZATION_STORAGE_KEY);
 
@@ -333,6 +335,44 @@ export default function SubscriptionPage() {
       "Unable to recover payment. Please try again later.",
     );
     if (success) setPendingRecoveryOrderId("");
+  }
+
+  async function handleCreateAutopayMandate(plan) {
+    if (!isOwner || !organizationId || !autopayConsentAccepted || isPaidPlan) {
+      return;
+    }
+
+    setProcessingPlanCode(plan.code);
+    setActionLoading(true);
+    setToast(null);
+
+    try {
+      const response = await createSubscriptionMandate(
+        organizationId,
+        plan.code,
+        selectedBillingInterval,
+      );
+
+      const authorizationUrl = response?.data?.authorizationUrl;
+
+      if (
+        typeof authorizationUrl !== "string" ||
+        !authorizationUrl.startsWith("https://rzp.io/")
+      ) {
+        throw new Error(
+          "A valid Razorpay authorization link was not returned.",
+        );
+      }
+
+      window.location.assign(authorizationUrl);
+    } catch (err) {
+      showToast(
+        "error",
+        errorMessage(err, "Unable to create AutoPay authorization."),
+      );
+      setProcessingPlanCode("");
+      setActionLoading(false);
+    }
   }
 
   async function handleUpgradePlan(plan) {
@@ -959,6 +999,55 @@ export default function SubscriptionPage() {
                     Included as the starter option
                   </span>
                 )}
+
+                {!isPaidPlan && isOwner && !isFree && (
+                  <div className="sub-autopay-option">
+                    <label className="sub-autopay-consent">
+                      <input
+                        type="checkbox"
+                        checked={autopayConsentAccepted}
+                        onChange={(event) =>
+                          setAutopayConsentAccepted(event.target.checked)
+                        }
+                        disabled={actionLoading}
+                      />
+                      <span>
+                        I authorize recurring AutoPay charges of{" "}
+                        <strong>
+                          {formatPrice(price?.amountPaise, price?.currency)}
+                        </strong>{" "}
+                        {selectedBillingInterval === "monthly"
+                          ? "monthly"
+                          : selectedBillingInterval === "quarterly"
+                            ? "every 3 months"
+                            : "yearly"}
+                        until I cancel the mandate.
+                      </span>
+                    </label>
+
+                    <button
+                      type="button"
+                      className="sub-button sub-button--autopay"
+                      disabled={
+                        !autopayConsentAccepted ||
+                        actionLoading ||
+                        !hasPrice ||
+                        !plan.isActive
+                      }
+                      onClick={() => handleCreateAutopayMandate(plan)}
+                    >
+                      {processingPlanCode === plan.code
+                        ? "Preparing AutoPay…"
+                        : "Enable AutoPay"}
+                    </button>
+                    <p className="sub-autopay-note">
+                      You will be redirected to Razorpay to authorize recurring
+                      payments. Your plan activates only after payment
+                      confirmation.
+                    </p>
+                  </div>
+                )}
+
                 {!hasPrice && !isFree && (
                   <span className="sub-plan-card__owner-note">
                     Pricing is not configured for this billing cycle.

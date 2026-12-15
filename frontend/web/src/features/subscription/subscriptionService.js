@@ -95,6 +95,25 @@ export async function createSubscriptionCheckout(
   return response.data;
 }
 
+// Create a Razorpay AutoPay mandate authorization link.
+export async function createSubscriptionMandate(
+  organizationId,
+  planCode,
+  billingInterval,
+) {
+  const response = await apiClient.post(
+    `${getSubscriptionUrl(organizationId)}/autopay/mandate`,
+    {
+      planCode,
+      billingInterval,
+      consentAccepted: true,
+    },
+    { headers: getAuthHeaders() },
+  );
+
+  return response.data;
+}
+
 // Create renewal payment order.
 export async function createSubscriptionRenewal(
   organizationId,

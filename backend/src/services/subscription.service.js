@@ -1,4 +1,5 @@
 import Subscription from "../models/subscription.model.js";
+import SubscriptionMandate from "../models/subscription-mandate.model.js";
 import { createServiceError } from "../utils/service-error.util.js";
 
 export async function getOrganizationSubscription({ organizationId }) {
@@ -26,6 +27,25 @@ export async function getOrganizationSubscription({ organizationId }) {
   }
 
   const plan = subscription.plan;
+
+  const currentMandate = await SubscriptionMandate.findOne({
+    subscription: subscription._id,
+    isCurrent: true,
+  }).select(
+    [
+      "razorpaySubscriptionId",
+      "status",
+      "amountPaise",
+      "currency",
+      "billingInterval",
+      "cancellationStatus",
+      "cancellationRequestedAt",
+      "cancellationConfirmedAt",
+      "cancellationEffectiveAt",
+      "createdAt",
+      "lastSyncedAt",
+    ].join(" "),
+  );
 
   return {
     subscription: {
@@ -58,5 +78,22 @@ export async function getOrganizationSubscription({ organizationId }) {
       },
       isActive: plan.isActive,
     },
+
+    autopay: currentMandate
+      ? {
+          mandateId: currentMandate._id,
+          razorpaySubscriptionId: currentMandate.razorpaySubscriptionId,
+          status: currentMandate.status,
+          amountPaise: currentMandate.amountPaise,
+          currency: currentMandate.currency,
+          billingInterval: currentMandate.billingInterval,
+          cancellationStatus: currentMandate.cancellationStatus,
+          cancellationRequestedAt: currentMandate.cancellationRequestedAt,
+          cancellationConfirmedAt: currentMandate.cancellationConfirmedAt,
+          cancellationEffectiveAt: currentMandate.cancellationEffectiveAt,
+          createdAt: currentMandate.createdAt,
+          lastSyncedAt: currentMandate.lastSyncedAt,
+        }
+      : null,
   };
 }

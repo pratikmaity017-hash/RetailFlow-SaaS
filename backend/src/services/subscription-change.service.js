@@ -4,6 +4,7 @@ import SubscriptionPlan from "../models/subscription-plan.model.js";
 
 import { env } from "../config/env.js";
 import { createRazorpayOrder, fetchRazorpayOrder } from "./razorpay.service.js";
+import SubscriptionMandate from "../models/subscription-mandate.model.js";
 import { createServiceError } from "../utils/service-error.util.js";
 
 import {
@@ -87,6 +88,21 @@ export async function requestSubscriptionPlanChange({
         400,
         "SUBSCRIPTION_NOT_ACTIVE",
         "Only active subscriptions can change plans",
+      );
+    }
+
+    const currentMandate = await SubscriptionMandate.findOne({
+      subscription: subscription._id,
+      isCurrent: true,
+    }).select("_id status");
+
+    await heartbeat.assertOwnership();
+
+    if (currentMandate) {
+      throw createServiceError(
+        409,
+        "AUTOPAY_PLAN_CHANGE_REQUIRES_MANDATE_REPLACEMENT",
+        "Plan changes are temporarily unavailable while an AutoPay mandate is current. Resolve or replace the existing mandate first.",
       );
     }
 
